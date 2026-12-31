@@ -25,7 +25,7 @@ $headers = @{
     motion = @('src\motion.h','src\cloth.h','src\plane.h')
     surface = @('src\surface.h','src\input.h','src\render.h','src\capture.h','src\veil.h')
     help = @('src\help.h')
-    mouse = @('src\mouse.h')
+    mouse = @('src\mouse.h','src\wheel_target.h')
 }
 foreach ($name in 'motion','help','mouse') { $headers[$name] += @('src\config.h') }
 $headers.surface += $headers.motion

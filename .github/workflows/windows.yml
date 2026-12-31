@@ -39,7 +39,7 @@ jobs:
           if ($info.FileVersion -cne $version -or $info.ProductVersion -cne $version) {
             throw "Expected version $version. Found file version $($info.FileVersion) and product version $($info.ProductVersion)."
           }
-      - name: Run geometry, motion, and tray tests
+      - name: Run headless tests
         run: .\tests\run-headless.ps1
       - name: Run configuration and recovery tests
         run: |

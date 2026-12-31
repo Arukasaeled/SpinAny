@@ -18,3 +18,9 @@ if (Needs-Build 'build\tray_test.exe' @('tests\tray_test.cpp','src\tray.h','tool
 }
 & .\build\tray_test.exe
 if ($LASTEXITCODE) { throw 'Tray tests failed.' }
+
+if (Needs-Build 'build\wheel_target_test.exe' @('tests\wheel_target_test.cpp','src\wheel_target.h','tools\toolchain.ps1')) {
+    Invoke-Compiler tests\wheel_target_test.cpp /Fobuild\wheel_target_test.obj /Febuild\wheel_target_test.exe
+}
+& .\build\wheel_target_test.exe
+if ($LASTEXITCODE) { throw 'Wheel target tests failed.' }

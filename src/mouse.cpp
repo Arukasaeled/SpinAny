@@ -1,12 +1,12 @@
 #include "mouse.h"
 #include "config.h"
+#include "wheel_target.h"
 #include <atomic>
-#include <cstdlib>
 #include <initializer_list>
 
 namespace spin {
 namespace {
-HWND sink, pressedView, wheelView;
+HWND sink, pressedView;
 std::atomic_bool hosted, inMenu;
 std::atomic_bool bypass;
 std::atomic_uint special;
@@ -28,10 +28,10 @@ HHOOK hook;
 bool installed;
 UINT gestureUp, buttons, nativeUp;
 constexpr UINT cancelInput=WM_APP+2;
-DWORD lastMove,lastWheel,gestureTime;
+DWORD lastMove,gestureTime;
 POINT gestureOrigin;
 bool tiltLocked;
-POINT wheelOrigin;
+WheelTarget wheelTarget;
 
 bool pressed(int vk) { return (GetAsyncKeyState(vk)&0x8000)!=0; }
 unsigned modifiers() {
@@ -78,17 +78,17 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
         const unsigned side=HIWORD(e.mouseData)==XBUTTON1?32:64;
         if ((settings.keys&side) && (!bypass || (special&side))) {
             if (msg==WM_XBUTTONDOWN) special|=side;
-            else { special&=~side; lastWheel=0; }
+            else { special&=~side; wheelTarget.clear(); }
             PostMessageW(sink,chordChanged,0,0);
             return true;
         }
     }
-    if (bypass) return false;
+    if (bypass) { wheelTarget.clear(); return false; }
     const UINT bit=button(msg,e.mouseData);
     const bool release=(nativeUp&bit) && (msg==WM_LBUTTONUP || msg==WM_RBUTTONUP ||
                                          msg==WM_MBUTTONUP || msg==WM_XBUTTONUP);
     if (release) nativeUp=0;
-    if (inMenu) return false;
+    if (inMenu) { wheelTarget.clear(); return false; }
     const LPARAM xy=MAKELPARAM(e.pt.x,e.pt.y);
     if (buttons && (!IsWindowVisible(pressedView) || !proxy(pressedView))) buttons=0;
     if (gestureUp==WM_RBUTTONUP && !tiltLocked) {
@@ -111,6 +111,7 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
         return false;
     }
     if (msg==WM_MOUSEMOVE) {
+        wheelTarget.move(e.pt);
         // Never suppress movement. Windows must still update the actual pointer.
         if (buttons) PostMessageW(pressedView,pointerBase+msg,keyFlags(),xy);
         return false;
@@ -120,14 +121,15 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
     bool wheel=msg==WM_MOUSEWHEEL || msg==WM_MOUSEHWHEEL;
     bool chord=!spaceHeld && !buttons && ((down && msg!=WM_XBUTTONDOWN) || msg==WM_MOUSEWHEEL)
                && modifierHeld();
+    if (!chord || !wheel) wheelTarget.clear();
     if (!buttons && !chord && (!hosted || (!down && !wheel))) return false;
-    // During a single wheel burst the window can shrink away from the pointer.
-    // Keep zooming it instead of picking up an unrelated window behind it.
-    const bool continuing=chord && wheel && lastWheel && e.time-lastWheel<420 &&
-        std::abs(e.pt.x-wheelOrigin.x)<16 && std::abs(e.pt.y-wheelOrigin.y)<16 && IsWindowVisible(wheelView);
-    HWND hit=buttons ? pressedView : continuing ? wheelView : GetAncestor(WindowFromPoint(e.pt),GA_ROOT);
-    lastWheel=0;
-    if (chord && eligible(hit)) {
+    HWND target=chord && wheel ? wheelTarget.current(e.pt,e.time) : nullptr;
+    if (target && (!IsWindowVisible(target) || !eligible(target))) {
+        wheelTarget.clear();
+        target=nullptr;
+    }
+    HWND hit=buttons ? pressedView : target ? target : GetAncestor(WindowFromPoint(e.pt),GA_ROOT);
+    if (chord && (target || eligible(hit))) {
         UINT action=msg==WM_LBUTTONDOWN?startRoll:msg==WM_RBUTTONDOWN?startTilt:
                     msg==WM_MBUTTONDOWN?startMove:wheelZoom;
         if (!PostMessageW(sink,action,reinterpret_cast<WPARAM>(hit),wheel?short(HIWORD(e.mouseData)):xy))
@@ -138,7 +140,7 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
             gestureTime=e.time;
             tiltLocked=false;
         }
-        if (wheel) { lastWheel=e.time; wheelOrigin=e.pt; wheelView=hit; }
+        if (wheel) wheelTarget.remember(hit,e.pt,e.time);
         return true;
     }
     if (!proxy(hit)) return false;
@@ -182,7 +184,7 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
         return 1;
     }
     if (bit && (settings.keys&bit)) {
-        if (!isDown) lastWheel=0;
+        if (!isDown) wheelTarget.clear();
         if (bit==16 && (!bypass || (special&16))) {
             if (isDown) special|=16;
             else special&=~16u;
@@ -208,6 +210,7 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
             pressed(VK_CONTROL) && pressed(VK_MENU) && !pressed(VK_SPACE) &&
             PostMessageW(sink,holdNative,TRUE,0)) {
             spaceHeld=true;
+            wheelTarget.clear();
             return 1;
         }
     }
@@ -232,7 +235,10 @@ DWORD WINAPI listen(void*) {
     SetEvent(ready);
     if (hook) {
         while (GetMessageW(&msg,nullptr,0,0)>0) {
-            if (msg.message==cancelInput) gestureUp=buttons=lastWheel=0;
+            if (msg.message==cancelInput) {
+                gestureUp=buttons=0;
+                wheelTarget.clear();
+            }
             else DispatchMessageW(&msg);
         }
         if (modifiers) UnhookWindowsHookEx(modifiers);
