@@ -423,16 +423,16 @@ void update() {
     if (auto* v=find(ready); v && !v->dirty() && !nativeView && !drag.view && expansion.view==ready &&
         GetCursorPos(&p)) {
         // Updating the projection may move its HWND. Recheck against its current
-        // shape and cursor position before activating the original window.
+        // shape and cursor position before revealing the original window.
         expansion.hover.sample(p.x,p.y);
         if (!expansion.hover.mayRevealNative(GetAncestor(WindowFromPoint(p),GA_ROOT)==ready,buttonsDown())) return;
         auto source=v->source();
-        if (FAILED(v->native(true))) { release(source); return; }
+        if (FAILED(v->native(true,false))) { release(source); return; }
         if (GetForegroundWindow()!=source && !(GetWindowLongW(source,GWL_EXSTYLE)&WS_EX_TOPMOST))
             SetWindowPos(source,HWND_TOP,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE);
         activeExpandedHwnd=source;
-        // Windows can leave focus on the previous app when a hover attempts
-        // activation. Only a later change to another app should close the reveal.
+        // Hover preserves the user's keyboard focus. Clicking the revealed
+        // window may transfer focus to it without closing the reveal.
         expansion.foregroundRoot=GetAncestor(GetForegroundWindow(),GA_ROOTOWNER);
         current=ready;
         syncCards();

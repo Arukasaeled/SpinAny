@@ -42,7 +42,7 @@ powershell -File .\tests\recovery.ps1
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 
-修改停靠行为时，可运行 `tests/desktop/verify-dock.ps1 -Stage` 检查新构建。重点检查鼠标停在唤出点仍保持展开、切到相邻卡片后正确切换，以及离开后按延时收起。
+修改停靠行为时，可运行 `tests/desktop/verify-dock.ps1 -Stage` 检查新构建。重点检查鼠标停在唤出点仍保持展开、切到相邻卡片后正确切换、悬停保留键盘焦点、点击展开的原窗才转移焦点，以及离开后按延时收起。
 
 ## 标签构建
 

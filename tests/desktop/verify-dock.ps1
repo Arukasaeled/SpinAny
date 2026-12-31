@@ -68,6 +68,7 @@ try {
     "left index=$([array]::IndexOf($top,$left)) style=$([ExProbe]::Style($left,-20)) source index=$([array]::IndexOf($top,$b)) style=$([ExProbe]::Style($b,-20)) fg=$([ExProbe]::GetForegroundWindow()) b=$b"
     Assert-Case (([ExProbe]::Style($left,-20) -band 8) -eq 0 -and
         [array]::IndexOf($top,$left) -gt [array]::IndexOf($top,$b)) 'standby below expanded native'
+    Assert-Case ([ExProbe]::GetForegroundWindow() -eq $b) 'right fixture supplies foreground for the background reveal'
     Hover-Card $left
     Wait-Ex {
         if (!(Hidden-Source $a) -and !(Hidden-Source $b)) {throw 'Both native windows revealed'}
@@ -76,6 +77,7 @@ try {
     Assert-Case (![ExProbe]::IsWindowVisible($left)) 'preempted without overlapping natives'
     Start-Sleep -Milliseconds 750
     Assert-Case (!(Hidden-Source $a) -and ![ExProbe]::IsWindowVisible($left)) 'stationary cursor keeps the second native window revealed'
+    Assert-Case ([ExProbe]::GetForegroundWindow() -eq $b) 'hovering a background fixture preserves keyboard focus'
     Assert-Case (([ExProbe]::RootHit($outsideX,$outsideY)) -notin @($a,$b,$left,$right)) 'departure point is outside all test windows'
     [ExProbe]::Warp($outsideX,$outsideY)
     $script:lastOwnCursor=[ExProbe]::Cursor()
@@ -87,6 +89,13 @@ try {
     Hover-Card $a
     Start-Sleep -Milliseconds 450
     Assert-Case (!(Hidden-Source $a)) 'cursor can enter the revealed native window after waiting'
+    Assert-Case ([ExProbe]::GetForegroundWindow() -eq $b) 'moving onto the revealed fixture preserves keyboard focus'
+    Assert-Case ([ExProbe]::RootHit($lastOwnCursor.X,$lastOwnCursor.Y) -eq $a) 'click point hits the revealed fixture'
+    [ExProbe]::MouseInput(2,0)
+    [ExProbe]::MouseInput(4,0)
+    Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $a } 'click transfers focus to the revealed fixture'
+    Start-Sleep -Milliseconds 350
+    Assert-Case (!(Hidden-Source $a)) 'click activates the native window and keeps it revealed'
     [ExProbe]::Warp($outsideX,$outsideY)
     $script:lastOwnCursor=[ExProbe]::Cursor()
     Wait-Ex { (Hidden-Source $a) -and [ExProbe]::IsWindowVisible($left) } 'leave native window to collapse'
