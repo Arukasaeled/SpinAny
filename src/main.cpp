@@ -168,6 +168,14 @@ void wakeStack() {
     for (auto& v:views) v->wakeGravity();
 }
 
+void interruptInteractions() {
+    if (auto* v=find(drag.view); v && v->grouped()) layout.end();
+    drag={};
+    waitingMenu=nullptr;
+    for (auto& v:views) v->interruptInput();
+    hint.hide();
+}
+
 void removeView(HWND hwnd) {
     auto it=std::find_if(views.begin(),views.end(),[&](auto& v){return v->overlay()==hwnd;});
     if (it==views.end()) return;
@@ -296,10 +304,8 @@ void foreground(bool switched) {
         paused=quiet;
         bypassMouse(quiet);
         if (quiet) {
-            hint.hide();
             cancelMouse();
-            if (auto* v=find(drag.view)) { if (v->grouped()) layout.end(); else v->end(); }
-            drag={};
+            interruptInteractions();
             nativeView=activeExpandedHwnd=nullptr;
             expansion={};
             if (menuOpen) EndMenu();
@@ -591,6 +597,7 @@ void menu(MenuOrigin origin,POINT at) {
     if (activeExpandedHwnd) collapseActive();
     menuOpen=true;
     mouseMenu(true);
+    interruptInteractions();
     schedule();
     const auto* initial=selected();
     const HWND initialView=initial?initial->overlay():nullptr;
@@ -629,6 +636,12 @@ void menu(MenuOrigin origin,POINT at) {
         }
         break;
     }
+    // A modal menu may leave application messages in the queue. They
+    // describe input from before the interruption, not new presses.
+    MSG stale{};
+    while (PeekMessageW(&stale,controller,startRoll,wheelZoom,PM_REMOVE)) {}
+    while (PeekMessageW(&stale,controller,openMenu,openMenu,PM_REMOVE)) {}
+    while (PeekMessageW(&stale,nullptr,pointerBase+WM_MOUSEFIRST,pointerBase+WM_MOUSELAST,PM_REMOVE)) {}
     mouseMenu(false);
     menuOpen=false;
     if (returnFocus && !paused && GetForegroundWindow()==controller) {
@@ -731,7 +744,7 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     if (!v) return DefWindowProcW(hwnd,msg,wp,lp);
     if (msg>=pointerBase+WM_MOUSEFIRST && msg<=pointerBase+WM_MOUSELAST) {
         const UINT action=msg-pointerBase;
-        if (paused) return 0;
+        if (paused || menuOpen) return 0;
         if (action==WM_LBUTTONDOWN || action==WM_RBUTTONDOWN || action==WM_MBUTTONDOWN ||
             action==WM_XBUTTONDOWN) select(v);
         const bool moving=v->movingCaption();
@@ -772,7 +785,7 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     }
     case WM_MOUSEACTIVATE:
-        select(v);
+        if (!menuOpen) select(v);
         return MA_NOACTIVATEANDEAT;
     case WM_RBUTTONUP: return 0;
     case WM_XBUTTONDOWN: case WM_XBUTTONUP: return TRUE;
@@ -827,8 +840,13 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         start(msg,reinterpret_cast<HWND>(wp),p,static_cast<int>(lp));
         return 0;
     case advance: case finish: advanceDrag(p,msg==finish,wp!=0); return 0;
+    case interruptPointer:
+        interruptInteractions();
+        schedule();
+        return 0;
     case holdNative: peek(wp!=0); return 0;
     case openMenu:
+        if (menuOpen || paused || quitting) return 0;
         if (auto* v=find(reinterpret_cast<HWND>(wp))) {
             select(v);
             menu(MenuOrigin::View,p);

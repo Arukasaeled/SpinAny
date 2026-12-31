@@ -8,6 +8,7 @@
 
 namespace {
 constexpr wchar_t sourceClass[]=L"Chrome_WidgetWin_1", coverClass[]=L"SpinAny.WheelCover";
+constexpr wchar_t dragClass[]=L"SpinAny.DragTarget";
 constexpr POINT mapped{96,96};
 constexpr UINT placement=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE;
 
@@ -101,8 +102,62 @@ bool wheelCase(HWND source, Wheel& sourceWheel, Cover mode, UINT message, short 
     return true;
 }
 
+struct DragEvents {
+    int down{}, up{}, cancel{}, doubleClick{};
+};
+
+LRESULT CALLBACK dragWindow(HWND w, UINT msg, WPARAM keys, LPARAM data) {
+    if (msg==WM_NCCREATE) {
+        auto* create=reinterpret_cast<CREATESTRUCTW*>(data);
+        SetWindowLongPtrW(w,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+    }
+    auto* events=reinterpret_cast<DragEvents*>(GetWindowLongPtrW(w,GWLP_USERDATA));
+    if (events) switch (msg) {
+    case WM_LBUTTONDOWN: ++events->down; SetCapture(w); return 0;
+    case WM_LBUTTONUP: ++events->up; ReleaseCapture(); return 0;
+    case WM_LBUTTONDBLCLK: ++events->doubleClick; return 0;
+    case WM_CANCELMODE: ++events->cancel; break;
+    }
+    return DefWindowProcW(w,msg,keys,data);
+}
+
+bool dragCase() {
+    DragEvents events;
+    WNDCLASSW wc{};
+    wc.style=CS_DBLCLKS;
+    wc.hInstance=GetModuleHandleW(nullptr);
+    wc.lpfnWndProc=dragWindow;
+    wc.lpszClassName=dragClass;
+    CHECK(RegisterClassW(&wc));
+    Window fixture{CreateWindowExW(WS_EX_TOOLWINDOW,dragClass,nullptr,
+        WS_POPUP|WS_VISIBLE,64,64,160,160,nullptr,nullptr,wc.hInstance,&events)};
+    const HWND w=fixture.handle;
+    CHECK(w);
+    auto dispatch=[&] {
+        MSG msg{};
+        while (PeekMessageW(&msg,w,0,0,PM_REMOVE)) DispatchMessageW(&msg);
+    };
+    spin::Input input(false);
+    CHECK(input.forward(w,mapped,WM_LBUTTONDOWN,0,100));
+    dispatch();
+    CHECK(input.dragging() && GetCapture()==w && events.down==1);
+    input.reset();
+    dispatch();
+    CHECK(!input.dragging() && !GetCapture() && events.cancel==1 && !events.up);
+    CHECK(!input.forward(w,mapped,WM_LBUTTONUP,0,110));
+
+    // The first new press after cancellation must neither be swallowed nor
+    // counted as the second click of the cancelled sequence.
+    CHECK(input.forward(w,mapped,WM_LBUTTONDOWN,0,120));
+    CHECK(input.forward(w,mapped,WM_LBUTTONUP,0,130));
+    dispatch();
+    CHECK(events.down==2 && events.up==1 && !events.doubleClick && !input.dragging() && !GetCapture());
+    return true;
+}
+
 bool run(HDESK desktop) {
     CHECK(SetThreadDesktop(desktop));
+    CHECK(dragCase());
     WNDCLASSW wc{};
     wc.hInstance=GetModuleHandleW(nullptr);
     wc.lpfnWndProc=wheelWindow;
@@ -168,7 +223,7 @@ int main() {
     driver.join();
     if (desktop) CloseDesktop(desktop);
     if (passed) {
-        std::puts("Chromium wheel delivery and window state restoration tests passed.");
+        std::puts("Private desktop drag cancellation, Chromium wheel delivery and window state restoration tests passed.");
         return 0;
     }
     return 1;

@@ -61,6 +61,7 @@ public:
     void begin(Gesture mode, Point cursor, uint32_t now);
     bool drag(Point cursor, Bounds desktop, uint32_t now);
     void end(Bounds work, uint32_t now);
+    void interrupt(Bounds work, uint32_t now);
     void zoom(int delta);
     void flip();
     void toggleInertia();

@@ -158,6 +158,14 @@ void Motion::end(Bounds work,uint32_t now) {
     wake();
 }
 
+void Motion::interrupt(Bounds work,uint32_t now) {
+    if (gesture_==Gesture::None) return;
+    end(work,now);
+    // Keep the current placement, without throwing or spinning the view.
+    speed_={};
+    rate_={};
+}
+
 void Motion::zoom(int delta) {
     const double factor=std::pow(1.12,delta/120.);
     auto scale=[&](double s){return std::clamp(s*factor,Plane::minScale,Plane::maxScale);};

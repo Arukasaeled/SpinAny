@@ -71,6 +71,24 @@ void rotation() {
     CHECK(settle(m) && !m.back() && m.place.pose.flip==0);
 }
 
+void interruptedDrag() {
+    auto m=panel();
+    m.toggleInertia();
+    m.begin(Gesture::Roll,middle,10);
+    CHECK(m.drag({middle.x+40,middle.y},work,50));
+    const auto roll=m.place.pose.roll;
+    m.interrupt(work,50);
+    CHECK(m.gesture()==Gesture::None && settle(m) && m.place.pose.roll==roll);
+
+    m.select(Effect::Gravity,work);
+    m.begin(Gesture::Move,middle,60);
+    CHECK(m.drag({middle.x+40,middle.y-20},work,100));
+    const auto center=m.place.center;
+    m.interrupt(work,100);
+    CHECK(m.gesture()==Gesture::None && near(m.place.center,center));
+    CHECK(settle(m) && m.place.center.x==center.x && m.plane().bounds().bottom==work.bottom);
+}
+
 void softSurfaces() {
     auto m=panel();
     m.select(Effect::Fold,work);
@@ -298,6 +316,7 @@ void gravity() {
 
 int main() {
     rotation();
+    interruptedDrag();
     softSurfaces();
     watchers();
     dockHover();

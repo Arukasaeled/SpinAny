@@ -123,5 +123,6 @@ public:
     void collide(Surface& other);
     bool mouse(UINT message, WPARAM keys, POINT p, DWORD time);
     void leave();
+    void interruptInput();
 };
 } // namespace spin

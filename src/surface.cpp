@@ -119,6 +119,20 @@ void Surface::resetInput() {
     if (motion_.gesture()!=Gesture::None) end();
 }
 
+void Surface::interruptInput() {
+    input_.reset();
+    caption_=0;
+    captionClick_=0;
+    captionMoved_=backClick_=false;
+    if (selecting_) {
+        selecting_=false;
+        if (!dirty_) paintOnly_=true;
+        dirty_=true;
+    }
+    if (motion_.gesture()!=Gesture::None)
+        motion_.interrupt(workArea(motion_.place.center),GetTickCount());
+}
+
 void Surface::close() {
     if (!feed_) return;
     resetInput();

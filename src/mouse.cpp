@@ -7,7 +7,7 @@
 namespace spin {
 namespace {
 HWND sink, pressedView;
-std::atomic_bool hosted, inMenu;
+std::atomic_bool hosted, inMenu, cancelPending;
 std::atomic_bool bypass;
 std::atomic_uint special;
 bool spaceHeld;
@@ -27,11 +27,16 @@ DWORD threadId;
 HHOOK hook;
 bool installed;
 UINT gestureUp, buttons, nativeUp;
-constexpr UINT cancelInput=WM_APP+2;
 DWORD lastMove,gestureTime;
 POINT gestureOrigin;
 bool tiltLocked;
 WheelTarget wheelTarget;
+
+void clearPointer() {
+    gestureUp=buttons=0;
+    pressedView=nullptr;
+    wheelTarget.clear();
+}
 
 bool pressed(int vk) { return (GetAsyncKeyState(vk)&0x8000)!=0; }
 unsigned modifiers() {
@@ -73,7 +78,12 @@ bool eligible(HWND window) {
     return window!=GetShellWindow() && window!=GetDesktopWindow();
 }
 
+void applyCancellation() {
+    if (cancelPending.exchange(false)) clearPointer();
+}
+
 bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
+    applyCancellation();
     if (msg==WM_XBUTTONDOWN || msg==WM_XBUTTONUP) {
         const unsigned side=HIWORD(e.mouseData)==XBUTTON1?32:64;
         if ((settings.keys&side) && (!bypass || (special&side))) {
@@ -87,10 +97,20 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
     const UINT bit=button(msg,e.mouseData);
     const bool release=(nativeUp&bit) && (msg==WM_LBUTTONUP || msg==WM_RBUTTONUP ||
                                          msg==WM_MBUTTONUP || msg==WM_XBUTTONUP);
-    if (release) nativeUp=0;
-    if (inMenu) { wheelTarget.clear(); return false; }
+    if (release) nativeUp&=~bit;
+    if (inMenu) return false;
     const LPARAM xy=MAKELPARAM(e.pt.x,e.pt.y);
-    if (buttons && (!IsWindowVisible(pressedView) || !proxy(pressedView))) buttons=0;
+    const bool down=msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
+                    msg==WM_MBUTTONDOWN || msg==WM_XBUTTONDOWN;
+    // A new press of the same button means the former release was missed.
+    // Cancel it before routing this press. A synthetic up could click a
+    // caption button, commit a crop or open the gesture menu.
+    if ((down && (gestureUp==msg+1 || (buttons&bit))) ||
+        (buttons && (!IsWindowVisible(pressedView) || !proxy(pressedView)))) {
+        PostMessageW(sink,interruptPointer,0,0);
+        clearPointer();
+    }
+    if (down) nativeUp&=~bit;
     if (gestureUp==WM_RBUTTONUP && !tiltLocked) {
         const auto dx=LONGLONG(e.pt.x)-gestureOrigin.x,dy=LONGLONG(e.pt.y)-gestureOrigin.y;
         tiltLocked=dx*dx+dy*dy>=36 || e.time-gestureTime>=220;
@@ -116,8 +136,6 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
         if (buttons) PostMessageW(pressedView,pointerBase+msg,keyFlags(),xy);
         return false;
     }
-    bool down=msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
-              msg==WM_MBUTTONDOWN || msg==WM_XBUTTONDOWN;
     bool wheel=msg==WM_MOUSEWHEEL || msg==WM_MOUSEHWHEEL;
     bool chord=!spaceHeld && !buttons && ((down && msg!=WM_XBUTTONDOWN) || msg==WM_MOUSEWHEEL)
                && modifierHeld();
@@ -154,7 +172,7 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
     if (!down) buttons&=~bit;
     if (!PostMessageW(hit,pointerBase+msg,keys,xy)) return false;
     if (down) {
-        if (activate) nativeUp=bit;
+        if (activate) nativeUp|=bit;
         buttons|=bit; pressedView=hit;
     }
     return !activate && !release;
@@ -170,6 +188,7 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
     // Chain the key normally, then listen first when Ctrl+Alt becomes active.
     // GetAsyncKeyState still reflects the state *before* this key event.
     if (code!=HC_ACTION) return CallNextHookEx(nullptr,code,msg,data);
+    applyCancellation();
     const auto vk=reinterpret_cast<KBDLLHOOKSTRUCT*>(data)->vkCode;
     const bool isDown=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
     const auto bit=keyBit(vk);
@@ -234,13 +253,7 @@ DWORD WINAPI listen(void*) {
     installed=hook && modifiers;
     SetEvent(ready);
     if (hook) {
-        while (GetMessageW(&msg,nullptr,0,0)>0) {
-            if (msg.message==cancelInput) {
-                gestureUp=buttons=0;
-                wheelTarget.clear();
-            }
-            else DispatchMessageW(&msg);
-        }
+        while (GetMessageW(&msg,nullptr,0,0)>0) DispatchMessageW(&msg);
         if (modifiers) UnhookWindowsHookEx(modifiers);
         UnhookWindowsHookEx(hook);
     }
@@ -260,10 +273,11 @@ bool startMouse(HWND controller) {
     return worker && installed;
 }
 void mouseViews(bool active) { hosted=active; }
-void mouseMenu(bool open) { inMenu=open; }
-void cancelMouse() {
-    if (worker) PostThreadMessageW(threadId,cancelInput,0,0);
+void mouseMenu(bool open) {
+    inMenu=open;
+    if (open) cancelMouse();
 }
+void cancelMouse() { cancelPending=true; }
 void stopMouse() {
     if (!worker) return;
     PostThreadMessageW(threadId,WM_QUIT,0,0);
