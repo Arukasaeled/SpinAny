@@ -28,6 +28,15 @@ void placeGuide(HWND window,UINT dpi,const RECT& work,const RECT* suggested=null
     SetWindowPos(window,nullptr,x,y,w,h,SWP_NOACTIVATE|SWP_NOZORDER);
 }
 
+void fitGuideToWorkArea(HWND window) {
+    if (IsIconic(window)) return;
+    RECT current{};
+    MONITORINFO monitor{sizeof monitor};
+    if (GetWindowRect(window,&current) &&
+        GetMonitorInfoW(MonitorFromRect(&current,MONITOR_DEFAULTTONEAREST),&monitor))
+        placeGuide(window,GetDpiForWindow(window),monitor.rcWork,&current);
+}
+
 bool highContrast() {
     HIGHCONTRASTW hc{sizeof hc};
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof hc,&hc,0) && (hc.dwFlags&HCF_HIGHCONTRASTON);
@@ -134,7 +143,16 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
     case WM_SETFOCUS:
         SetFocus(GetDlgItem(hwnd,14));
         return 0;
-    case WM_SETTINGCHANGE: case WM_SYSCOLORCHANGE: {
+    case WM_DISPLAYCHANGE:
+        fitGuideToWorkArea(hwnd);
+        return 0;
+    case WM_SETTINGCHANGE:
+        if (wp==SPI_SETWORKAREA) {
+            fitGuideToWorkArea(hwnd);
+            return 0;
+        }
+        [[fallthrough]];
+    case WM_SYSCOLORCHANGE: {
         theme(hwnd);
         const auto buttonTheme=highContrast()?nullptr:darkMode()?L"DarkMode_Explorer":L"Explorer";
         for (int id:{14,12,11}) SetWindowTheme(GetDlgItem(hwnd,id),buttonTheme,nullptr);

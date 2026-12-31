@@ -60,6 +60,17 @@ bool verify(HWND owner) {
                    work.right,work.bottom+(work.bottom-work.top)/4};
     SendMessageW(guide,WM_DPICHANGED,MAKELONG(192,192),reinterpret_cast<LPARAM>(&suggested));
     CHECK(fits());
+    // Simulate the guide being left outside the new usable area after the
+    // taskbar moves or the monitor arrangement changes.
+    const auto leaveWorkArea=[&] {
+        RECT frame{};
+        return SetWindowPos(guide,nullptr,work.right-50,work.bottom-50,0,0,
+                   SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE) &&
+               GetWindowRect(guide,&frame) && frame.right>work.right && frame.bottom>work.bottom;
+    };
+    CHECK(leaveWorkArea());
+    SendMessageW(guide,WM_SETTINGCHANGE,SPI_SETWORKAREA,0);
+    CHECK(fits() && !GetFocus());
     SetActiveWindow(guide);
     const auto hasFocus=[guide](UINT id) { return GetFocus()==GetDlgItem(guide,id); };
     const auto pressEnter=[](UINT expected) {
@@ -72,6 +83,9 @@ bool verify(HWND owner) {
     CHECK(key(VK_TAB) && hasFocus(exit) && pressEnter(exit));
     CHECK(key(VK_TAB) && hasFocus(menu));
     CHECK(key(VK_TAB,true) && hasFocus(exit));
+    CHECK(leaveWorkArea());
+    SendMessageW(guide,WM_DISPLAYCHANGE,32,MAKELPARAM(work.right-work.left,work.bottom-work.top));
+    CHECK(fits() && hasFocus(exit));
     CHECK(key(VK_ESCAPE) && !IsWindow(guide));
     return true;
 }
@@ -106,6 +120,6 @@ int main() {
     });
     driver.join();
     if (desktop) CloseDesktop(desktop);
-    if (passed) std::puts("Guide DPI bounds, initial Enter, Tab, reverse Tab and Escape passed on a private desktop.");
+    if (passed) std::puts("Guide display and work-area bounds, Enter, Tab, reverse Tab and Escape passed on a private desktop.");
     return passed ? 0 : 1;
 }
