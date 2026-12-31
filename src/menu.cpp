@@ -42,15 +42,21 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
     const bool group=layout!=Arrangement::Free;
     if (active) {
         item(m,0,name(*selected).c_str(),false,false);
-        if (views.size()>1) {
-            HMENU list=CreatePopupMenu();
-            UINT id=selectBase;
-            for (auto* v:views) {
-                auto label=std::to_wstring(id-selectBase+1)+L"   "+name(*v);
-                item(list,id++,label.c_str(),v==selected,v->ready() && !v->peeking());
-            }
-            sub(m,list,L"选择其他视图");
+    } else {
+        item(m,0,views.empty()?(L"在窗口上按 "+settings.modifier+L" 轻点右键").c_str():L"正在接入或临时回正",false,false);
+    }
+    if (std::any_of(views.begin(),views.end(),[&](Surface* v){
+        return v!=selected && v->ready() && !v->peeking();
+    })) {
+        HMENU list=CreatePopupMenu();
+        UINT id=selectBase;
+        for (auto* v:views) {
+            auto label=std::to_wstring(id-selectBase+1)+L"   "+name(*v);
+            item(list,id++,label.c_str(),v==selected,v->ready() && !v->peeking());
         }
+        sub(m,list,L"选择其他视图");
+    }
+    if (active) {
         separator(m);
         if (!selected->grouped()) {
             auto& motion=selected->motion();
@@ -106,10 +112,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
         separator(m);
         item(m,restoreId,L"恢复此应用原窗\tCtrl+Alt+Backspace");
         if (views.size()>1) item(m,allId,L"全部恢复");
-    } else {
-        item(m,0,views.empty()?(L"在窗口上按 "+settings.modifier+L" 轻点右键").c_str():L"正在接入或临时回正",false,false);
-        if (!views.empty()) item(m,allId,L"全部恢复");
-    }
+    } else if (!views.empty()) item(m,allId,L"全部恢复");
     if (tray || !active) {
         separator(m);
         item(m,helpId,L"操作指南");

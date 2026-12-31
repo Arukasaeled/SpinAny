@@ -523,14 +523,11 @@ void split(Surface& v,UINT command) {
     select(other);
 }
 
-void menu(MenuOrigin origin,POINT at);
-
-void command(UINT id,Surface* v,POINT at) {
+void command(UINT id,Surface* v,std::optional<POINT> at={}) {
     switch (id) {
     case exitId: PostMessageW(controller,WM_CLOSE,0,0); return;
     case allId: restoreAll(); return;
     case helpId: showHelp(controller,appIcon,true); return;
-    case menuId: menu(MenuOrigin::Guide,at); return;
     case restoreId: if (v) release(v->source()); return;
     }
     if (paused || !id || !v || !v->ready() || nativeView || drag.view || v->dragging()) return;
@@ -564,7 +561,7 @@ void command(UINT id,Surface* v,POINT at) {
             v->opacity(int(id-alphaBase));
         } else if (id>=effectBase && id<=effectBase+UINT(Effect::Shy)) {
             auto mode=Effect(id-effectBase);
-            v->experiment(mode==pose.effect()?Effect::None:mode,v->local(at));
+            v->experiment(mode==pose.effect()?Effect::None:mode,at?v->local(*at):Point{.5,.07});
         } else switch (id) {
         case pinId: v->pin(!v->pinned()); break;
         case passId: v->pass(!v->pass()); break;
@@ -595,10 +592,12 @@ void menu(MenuOrigin origin,POINT at) {
     menuOpen=true;
     mouseMenu(true);
     schedule();
-    bool dismissed=false;
+    const auto* initial=selected();
+    const HWND initialView=initial?initial->overlay():nullptr;
+    const HWND initialSource=initial?initial->source():nullptr;
+    HWND targetView=initialView;
+    bool returnFocus=false;
     for (;;) {
-        auto* v=selected();
-        HWND key=v?v->overlay():nullptr;
         std::vector<Surface*> list;
         std::vector<HWND> handles;
         for (auto& entry:views) {
@@ -608,27 +607,34 @@ void menu(MenuOrigin origin,POINT at) {
         }
         // TrackPopupMenu dispatches other window messages. A source may have
         // disappeared while the menu was open, so re-resolve every selection.
-        UINT id=chooseCommand(controller,at,v,list,layout.kind(),origin!=MenuOrigin::View);
-        if (quitting) break;
+        UINT id=chooseCommand(controller,at,find(targetView),list,layout.kind(),origin!=MenuOrigin::View);
+        if (quitting || paused) break;
         if (id>=selectBase && id-selectBase<handles.size()) {
-            if (auto* other=find(handles[id-selectBase])) {
-                select(other);
+            if (auto* other=find(handles[id-selectBase]); other && other->ready() && !other->peeking()) {
+                targetView=other->overlay();
                 continue;
             }
-            break;
+            // A closing window can invalidate a view while its item is open.
+            returnFocus=true;
+        } else if (id==helpId || id==exitId) {
+            command(id,nullptr);
+        } else if (id==allId) {
+            command(id,nullptr);
+            returnFocus=true;
+        } else if (auto* v=find(targetView); id && v && v->ready() && !v->peeking()) {
+            select(v,GetForegroundWindow()==controller);
+            command(id,v,origin==MenuOrigin::View && targetView==initialView?std::optional{at}:std::nullopt);
+        } else {
+            returnFocus=true;
         }
-        if (GetForegroundWindow()==controller) {
-            if (id || origin==MenuOrigin::View) select(find(key));
-            else dismissed=true;
-        }
-        command(id,find(key),at);
         break;
     }
     mouseMenu(false);
     menuOpen=false;
-    if (dismissed && !paused) {
+    if (returnFocus && !paused && GetForegroundWindow()==controller) {
         if (origin==MenuOrigin::Tray) Shell_NotifyIconW(NIM_SETFOCUS,&icon);
         else if (origin==MenuOrigin::Guide) focusHelp();
+        else if (IsWindow(initialSource)) SetForegroundWindow(initialSource);
     }
     schedule();
 }
@@ -842,8 +848,10 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_COMMAND:
     case WM_HOTKEY:
         GetCursorPos(&p);
-        if (msg==WM_COMMAND && LOWORD(wp)==menuId) helpMenuPoint(p);
-        command(LOWORD(wp),selected(msg==WM_HOTKEY && LOWORD(wp)==restoreId),p);
+        if (msg==WM_COMMAND && LOWORD(wp)==menuId) {
+            helpMenuPoint(p);
+            menu(MenuOrigin::Guide,p);
+        } else command(LOWORD(wp),selected(msg==WM_HOTKEY && LOWORD(wp)==restoreId),p);
         return 0;
     case WM_QUERYENDSESSION: return TRUE;
     case WM_ENDSESSION: if (!wp) return 0; [[fallthrough]];

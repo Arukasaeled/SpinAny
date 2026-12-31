@@ -201,14 +201,33 @@ public static class ExProbe {
     public static void Warp(int x,int y){ if(!SetCursorPos(x,y))throw new Exception("Cannot move to sample"); }
     public static string Opacity(IntPtr h){byte a;uint f;return GetLayeredWindowAttributes(h,IntPtr.Zero,out a,out f)?a+"/"+f:"none";}
     [DllImport("user32")] static extern uint GetMenuItemID(IntPtr menu,int index);
+    [DllImport("user32")] static extern IntPtr GetSubMenu(IntPtr menu,int index);
+    [DllImport("user32")] static extern uint GetMenuState(IntPtr menu,uint item,uint flags);
     [DllImport("user32")] static extern int GetMenuItemCount(IntPtr menu);
     [DllImport("user32")] static extern bool GetMenuItemRect(IntPtr owner,IntPtr menu,uint index,out RECT rect);
-    public static POINT MenuPoint(IntPtr popup,uint command) {
+    static IntPtr PopupMenu(IntPtr popup) {
         IntPtr menu;
-        if (SendMessageTimeout(popup,0x1e1,IntPtr.Zero,IntPtr.Zero,3,200,out menu)!=IntPtr.Zero) {
+        return SendMessageTimeout(popup,0x1e1,IntPtr.Zero,IntPtr.Zero,3,200,out menu)!=IntPtr.Zero ? menu : IntPtr.Zero;
+    }
+    static uint SubmenuState(IntPtr submenu,uint command) {
+        return submenu==IntPtr.Zero ? uint.MaxValue : GetMenuState(submenu,command,0);
+    }
+    public static bool SubmenuChecked(IntPtr popup,uint command) {
+        var menu=PopupMenu(popup);
+        for (int i=0;i<GetMenuItemCount(menu);i++) {
+            uint state=SubmenuState(GetSubMenu(menu,i),command);
+            if (state!=uint.MaxValue) return (state&8)!=0;
+        }
+        return false;
+    }
+    public static POINT MenuPoint(IntPtr popup,uint command,bool submenu=false) {
+        var menu=PopupMenu(popup);
+        if (menu!=IntPtr.Zero) {
             for (int i=0;i<GetMenuItemCount(menu);i++) {
                 RECT rect;
-                if (GetMenuItemID(menu,i)==command && GetMenuItemRect(IntPtr.Zero,menu,(uint)i,out rect))
+                if ((submenu ? SubmenuState(GetSubMenu(menu,i),command)!=uint.MaxValue :
+                     GetMenuItemID(menu,i)==command) &&
+                    GetMenuItemRect(IntPtr.Zero,menu,(uint)i,out rect))
                     return new POINT((rect.L+rect.R)/2,(rect.T+rect.B)/2);
             }
         }

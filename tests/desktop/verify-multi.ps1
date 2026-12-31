@@ -223,6 +223,46 @@ try {
     Send-Click $other
     Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $map -and [ExProbe]::RootHit($sharedX,$cy) -eq $other } 'click raises charmap over Explorer'
 
+    # Browsing from the guide must not reorder either overlapping projection.
+    $menuOrder=(Get-Planes) -join ','
+    Send-Ex $control 0x111 13
+    Wait-Ex {
+        $script:guide=Find-ExWindow 'SpinAny.Help' $spin
+        $guide -and [ExProbe]::GetForegroundWindow() -eq $guide
+    } 'guide takes focus'
+    Send-Ex $control 0x111 14
+    Wait-Ex {
+        $script:popup=Find-ExWindow '#32768' $spin
+        $popup -and [ExProbe]::IsWindowVisible($popup)
+    } 'guide opens the menu'
+    Assert-State ([ExProbe]::SubmenuChecked($popup,1001)) 'action menu starts on CharMap'
+    $viewPicker=[ExProbe]::MenuPoint($popup,1000,$true)
+    Move-ToSample $viewPicker.X $viewPicker.Y $popup
+    Wait-Ex {
+        $script:picker=[ExProbe]::Top() | Where-Object {
+            $_ -ne $popup -and [ExProbe]::Class($_) -eq '#32768' -and
+            [ExProbe]::Pid($_) -eq $spin.Id -and [ExProbe]::IsWindowVisible($_)
+        } | Select-Object -First 1
+        $picker -ne $null
+    } 'view picker submenu opens'
+    $pickExplorer=[ExProbe]::MenuPoint($picker,1000)
+    Move-ToSample $pickExplorer.X $pickExplorer.Y $picker
+    Send-Click $picker
+    Wait-Ex {
+        $script:popup=Find-ExWindow '#32768' $spin
+        $popup -and [ExProbe]::IsWindowVisible($popup) -and [ExProbe]::SubmenuChecked($popup,1000)
+    } 'action menu reopens for Explorer'
+    Assert-State ([ExProbe]::GetForegroundWindow() -eq $control -and
+        ((Get-Planes) -join ',') -eq $menuOrder) 'browsing another view preserves layer order'
+    [ExProbe]::KeyInput(0x1B,$false)
+    [ExProbe]::KeyInput(0x1B,$true)
+    Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $guide } 'Escape returns focus to the guide'
+    Send-Ex $guide 16
+    Wait-Ex { ![ExProbe]::IsWindow($guide) } 'close guide'
+    Move-ToSample ($mx+$dx) ($my+$dy) $other
+    Send-Click $other
+    Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $map } 'return to charmap'
+
     # Keep CharMap foreground and scroll the exposed Explorer projection. The
     # zoom should change only its geometry, without activating or reordering it.
     $wheelBase=[ExProbe]::Rect($plane)
