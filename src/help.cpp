@@ -108,9 +108,12 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
     case WM_CREATE:
         for (int id : {14, 12, 11})
             CreateWindowExW(0, L"BUTTON", id == 14 ? L"玩法菜单" : id == 12 ? L"全部恢复" : L"退出并恢复",
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, hwnd,
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | (id == 14 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON),
+                0, 0, 0, 0, hwnd,
                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
         return 0;
+    case DM_GETDEFID:
+        return MAKELRESULT(14,DC_HASDEFID); // IsDialogMessage uses this for Enter.
     case WM_SETFOCUS:
         SetFocus(GetDlgItem(hwnd,14));
         return 0;
