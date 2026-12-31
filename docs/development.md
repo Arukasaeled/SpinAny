@@ -2,6 +2,19 @@
 
 SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D3D11 处理变换，DirectComposition 将结果合成到桌面。以下路径均相对仓库根目录。
 
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| [`src/`](../src/) | 原生代码、着色器与程序图标 |
+| [`tests/`](../tests/) | 核心、集成及真实桌面测试 |
+| [`tools/`](../tools/) | 构建工具链和图标生成脚本 |
+| [`docs/`](./) | 使用手册、开发索引和产品图 |
+| [`build.ps1`](../build.ps1) | Windows x64 构建入口 |
+| [`config.example.json`](../config.example.json) | 可选配置样例 |
+
+## 源码入口
+
 | 想改的内容 | 入口 |
 | --- | --- |
 | 全局手势、托盘、停靠和悬停 | [`src/main.cpp`](../src/main.cpp)、[`src/mouse.cpp`](../src/mouse.cpp) |
