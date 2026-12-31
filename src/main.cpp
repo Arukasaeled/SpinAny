@@ -19,6 +19,7 @@ constexpr wchar_t controlClass[]=L"SpinAny.Controller";
 constexpr UINT trayEvent=WM_APP+4, openMenu=WM_APP+5;
 constexpr UINT trayIconId=1;
 constexpr UINT checkTimer=1,drawTimer=2,trayTimer=3;
+constexpr UINT checkInterval=250;
 HWND controller,spare,current,hovering,nativeView,waitingMenu;
 UINT explorerRestart,clockInterval;
 HANDLE drawClock;
@@ -30,7 +31,7 @@ Clock::time_point lastTick;
 std::vector<std::unique_ptr<Surface>> views;
 std::vector<HWND> temporary;
 Layout layout;
-bool menuOpen,quitting,paused;
+bool menuOpen,quitting,paused,excludedForeground,fullScreen;
 bool trayVersion4;
 TrayRetry trayRetry;
 enum class MenuOrigin { View, Guide, Tray };
@@ -198,7 +199,7 @@ void removeView(HWND hwnd) {
     if (hwnd!=spare) DestroyWindow(hwnd);
     if (views.empty()) {
         mouseViews(false);
-        KillTimer(controller,checkTimer);
+        if (!fullScreen || quitting) KillTimer(controller,checkTimer);
     }
 }
 
@@ -252,7 +253,7 @@ Surface* add(HWND target,Surface* copy=nullptr) {
     if (!hwnd) { notice(L"无法创建显示窗口。"); return nullptr; }
     auto view=std::make_unique<Surface>(hwnd);
     HRESULT hr=copy?view->share(*copy):view->open(target);
-    if (SUCCEEDED(hr) && views.empty() && !SetTimer(controller,checkTimer,250,nullptr)) hr=E_FAIL;
+    if (SUCCEEDED(hr) && views.empty() && !SetTimer(controller,checkTimer,checkInterval,nullptr)) hr=E_FAIL;
     if (FAILED(hr)) {
         view.reset();
         if (hwnd!=spare) DestroyWindow(hwnd);
@@ -300,9 +301,18 @@ void foreground(HWND fg,bool switched) {
     // The guide and tray menu temporarily take focus from the real app.
     // Windows may also report no foreground while switching windows.
     const bool appForeground=root && root!=controller && GetWindow(fg,GW_OWNER)!=controller;
+    if (appForeground) excludedForeground=excluded(fg);
     QUERY_USER_NOTIFICATION_STATE state{};
-    const bool quiet=(appForeground?excluded(fg):paused) ||
-        (SUCCEEDED(SHQueryUserNotificationState(&state)) && state==QUNS_RUNNING_D3D_FULL_SCREEN);
+    const bool exclusive=SUCCEEDED(SHQueryUserNotificationState(&state)) && state==QUNS_RUNNING_D3D_FULL_SCREEN;
+    if (fullScreen!=exclusive) {
+        fullScreen=exclusive;
+        // Exiting exclusive mode can leave the same HWND in the foreground.
+        if (views.empty()) {
+            if (fullScreen) SetTimer(controller,checkTimer,checkInterval,nullptr);
+            else KillTimer(controller,checkTimer);
+        }
+    }
+    const bool quiet=excludedForeground || fullScreen;
     if (paused!=quiet) {
         paused=quiet;
         bypassMouse(quiet);

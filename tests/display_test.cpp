@@ -1,5 +1,16 @@
-// Exercise the controller's real popup loop on a private desktop.
+// Run the controller on a private desktop, with a controllable shell state.
+#include <windows.h>
+#include <shellapi.h>
+namespace {
+QUERY_USER_NOTIFICATION_STATE shellState=QUNS_ACCEPTS_NOTIFICATIONS;
+HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
+    *state=shellState;
+    return S_OK;
+}
+}
+#define SHQueryUserNotificationState testNotificationState
 #include "../src/main.cpp"
+#undef SHQueryUserNotificationState
 #include <cstdio>
 #include <thread>
 
@@ -45,6 +56,37 @@ bool verifyPausedControls(HWND app) {
     return stayedInGuide && stayedInPopup && stayedBetweenWindows && !paused;
 }
 
+bool verifyFullScreenRecovery(HWND app) {
+    using namespace spin;
+    shellState=QUNS_RUNNING_D3D_FULL_SCREEN;
+    foreground(app);
+    const bool entered=paused && views.empty();
+    shellState=QUNS_ACCEPTS_NOTIFICATIONS;
+
+    // Pump the real controller timer without posting a foreground event.
+    const auto start=GetTickCount64();
+    while (paused && GetTickCount64()-start<2500) {
+        MsgWaitForMultipleObjects(0,nullptr,FALSE,50,QS_TIMER);
+        MSG msg{};
+        if (PeekMessageW(&msg,controller,WM_TIMER,WM_TIMER,PM_REMOVE)) DispatchMessageW(&msg);
+    }
+    const bool resumed=!paused;
+    const bool timerStopped=!KillTimer(controller,checkTimer);
+    // Ending full-screen must not clear a separate exclusion while the guide
+    // or an empty foreground temporarily stands in for the excluded app.
+    settings.blacklist={L"display_test.exe"};
+    shellState=QUNS_RUNNING_D3D_FULL_SCREEN;
+    foreground(app);
+    shellState=QUNS_ACCEPTS_NOTIFICATIONS;
+    foreground(nullptr,false);
+    const bool keptExclusion=paused;
+    settings.blacklist.clear();
+    foreground(app);
+    std::printf("Full-screen pause without views=%d, resumed by timer=%d, timer stopped=%d, "
+        "kept independent exclusion=%d\n",entered,resumed,timerStopped,keptExclusion);
+    return entered && resumed && timerStopped && keptExclusion && !paused;
+}
+
 bool verify() {
     using namespace spin;
     WNDCLASSW wc{};
@@ -58,6 +100,7 @@ bool verify() {
         nullptr,nullptr,wc.hInstance,nullptr);
     if (!controller || !overlay) return false;
     const bool recoveryControls=verifyPausedControls(overlay);
+    const bool fullScreenRecovery=verifyFullScreenRecovery(overlay);
     // An entry waiting for a first capture frame is sufficient to show
     // the menu's recovery action without requiring GPU capture.
     views.push_back(std::make_unique<Surface>(overlay));
@@ -70,7 +113,7 @@ bool verify() {
     DestroyWindow(controller);
     std::printf("Display change received=%d, popup active at delivery=%d, "
         "view released=%d, fallback timeout=%d\n",notified,inMenu,restored,timedOut);
-    return recoveryControls && armed && notified && inMenu && restored && !timedOut;
+    return recoveryControls && fullScreenRecovery && armed && notified && inMenu && restored && !timedOut;
 }
 }
 
