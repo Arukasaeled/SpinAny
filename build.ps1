@@ -29,7 +29,7 @@ $headers = @{
 }
 foreach ($name in 'motion','help','mouse') { $headers[$name] += @('src\config.h') }
 $headers.surface += $headers.motion
-$headers.layout = $headers.surface + 'src\layout.h'
+$headers.layout = $headers.surface + @('src\layout.h','src\cube_faces.h')
 $headers.menu = $headers.layout + 'src\menu.h'
 $headers.help += 'src\system.h'
 $headers.menu += 'src\system.h'

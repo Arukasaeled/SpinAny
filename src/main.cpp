@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "cube_faces.h"
 #include "system.h"
 #include "hint.h"
 #include "mouse.h"
@@ -257,7 +258,8 @@ Surface* add(HWND target,Surface* copy=nullptr) {
     if (FAILED(hr)) {
         view.reset();
         if (hwnd!=spare) DestroyWindow(hwnd);
-        fail(nullptr,hr);
+        if (copy) notice(L"无法创建实时副本，保留当前视图。");
+        else fail(nullptr,hr);
         return nullptr;
     }
     views.push_back(std::move(view));
@@ -483,35 +485,24 @@ void select(Surface* v,bool activate=true) {
 }
 
 void arrange(Arrangement kind,Surface& target) {
-    HWND source=target.source();
-    HWND chosen=target.overlay();
-    disband();
-    auto* focus=find(chosen);
-    if (!focus) focus=bySource(source);
-    if (!focus) return;
+    auto* focus=transient(target.overlay())?bySource(target.source()):&target;
+    if (!focus || !layoutReady(*focus)) return;
     std::vector<Surface*> cards{focus};
     for (auto& v:views) {
-        if (v.get()!=focus && v->ready() && !v->peeking()) cards.push_back(v.get());
-        if (kind==Arrangement::Cube && cards.size()==6) break;
+        if (v.get()!=focus && layoutReady(*v) && !transient(v->overlay())) cards.push_back(v.get());
+        if (kind==Arrangement::Cube && cards.size()==cubeFaceCount) break;
     }
     if (cards.size()<2) {
         notice(L"请先托管两个窗口，或在「切割与镜像」中复制一个视图。");
         return;
     }
-    if (kind==Arrangement::Cube) {
-        // A partially populated cube repeats live views, never capture sessions.
-        const size_t original=cards.size();
-        while (cards.size()<6) {
-            auto* extra=add(nullptr,cards[cards.size()%original]);
-            if (!extra) {
-                for (auto h:temporary) removeView(h);
-                temporary.clear();
-                return;
-            }
-            temporary.push_back(extra->overlay());
-            cards.push_back(extra);
-        }
-    }
+    const auto original=cards.size();
+    // Stage the new faces before changing the active layout.
+    if (kind==Arrangement::Cube && !completeCubeFaces(cards,
+        [](Surface* card){ return add(nullptr,card); },
+        [](Surface* created){ removeView(created->overlay()); })) return;
+    disband();
+    for (auto i=original;i<cards.size();++i) temporary.push_back(cards[i]->overlay());
     for (auto* card:cards) {
         if (card->shutter()) { card->collapse(); if (expansion.view==card->overlay()) expansion={}; }
         if (card->visible()) card->transition();

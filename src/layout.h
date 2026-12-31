@@ -4,6 +4,8 @@
 namespace spin {
 enum class Arrangement { Free, Cube, Fan };
 
+inline bool layoutReady(const Surface& view) { return view.ready() && !view.peeking(); }
+
 // A structure only overrides the displayed geometry. Removing it leaves the
 // independent poses, crops, toggles and source capture sessions untouched.
 class Layout {

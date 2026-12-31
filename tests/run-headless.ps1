@@ -30,3 +30,9 @@ if (Needs-Build 'build\safety_keys_test.exe' @('tests\safety_keys_test.cpp','src
 }
 & .\build\safety_keys_test.exe
 if ($LASTEXITCODE) { throw 'Safety key tests failed.' }
+
+if (Needs-Build 'build\cube_faces_test.exe' @('tests\cube_faces_test.cpp','src\cube_faces.h','tools\toolchain.ps1')) {
+    Invoke-Compiler tests\cube_faces_test.cpp /Fobuild\cube_faces_test.obj /Febuild\cube_faces_test.exe
+}
+& .\build\cube_faces_test.exe
+if ($LASTEXITCODE) { throw 'Cube preparation tests failed.' }

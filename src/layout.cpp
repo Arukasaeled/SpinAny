@@ -1,4 +1,5 @@
 #include "layout.h"
+#include "cube_faces.h"
 #include <numbers>
 
 namespace spin {
@@ -15,6 +16,7 @@ constexpr Face faces[]{
     {{0,-1,0},{1,0,0},{0,0,-1}}, {{0,0,1},{-1,0,0},{0,1,0}},
     {{-1,0,0},{0,0,-1},{0,1,0}}, {{0,1,0},{1,0,0},{0,0,1}}
 };
+static_assert(ARRAYSIZE(faces)==cubeFaceCount);
 } // namespace
 
 void Layout::cube(Point translation) {
@@ -72,7 +74,7 @@ void Layout::project(Point translation) {
 
 void Layout::start(Arrangement kind,std::vector<Surface*> cards) {
     clear();
-    if (cards.size()<2 || (kind==Arrangement::Cube && cards.size()!=6)) return;
+    if (cards.size()<2 || (kind==Arrangement::Cube && cards.size()!=cubeFaceCount)) return;
     cards_=std::move(cards);
     kind_=kind;
     auto work=workArea(cards_.front()->motion().place.center);

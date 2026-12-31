@@ -39,7 +39,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
     HMENU m=CreatePopupMenu();
     if (!m) return 0;
     const bool recovery=mode==MenuMode::Recovery;
-    const bool active=!recovery && selected && selected->ready() && !selected->peeking();
+    const bool active=!recovery && selected && layoutReady(*selected);
     const bool group=layout!=Arrangement::Free;
     if (recovery) {
         item(m,0,L"手势已暂停",false,false);
@@ -107,8 +107,11 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
             if (layout==Arrangement::Fan) item(m,0,L"松开组合键，单击任意一面置前",false,false);
         }
         HMENU space=CreatePopupMenu();
-        item(space,cubeId,L"窗口魔方",layout==Arrangement::Cube,views.size()>=2);
-        item(space,fanId,L"折扇",layout==Arrangement::Fan,views.size()>=2);
+        const bool canArrange=std::count_if(views.begin(),views.end(),[](const Surface* view){
+            return layoutReady(*view);
+        })>=2;
+        item(space,cubeId,L"窗口魔方",layout==Arrangement::Cube,canArrange);
+        item(space,fanId,L"折扇",layout==Arrangement::Fan,canArrange);
         item(space,recentId,L"一键收纳最近 3 窗");
         item(space,detachId,L"解散布局",false,group);
         sub(m,space,L"多窗空间布局");
