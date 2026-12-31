@@ -1,0 +1,905 @@
+#include "menu.h"
+#include "system.h"
+#include "hint.h"
+#include "mouse.h"
+#include "help.h"
+#include <windowsx.h>
+#include <shellapi.h>
+#include <roapi.h>
+#include <dwmapi.h>
+#include <chrono>
+#include <cwchar>
+#include <optional>
+
+namespace spin {
+namespace {
+constexpr wchar_t controlClass[]=L"SpinAny.Controller";
+constexpr UINT trayEvent=WM_APP+4, openMenu=WM_APP+5;
+constexpr UINT checkTimer=1,drawTimer=2;
+HWND controller,spare,current,hovering,nativeView,waitingMenu;
+UINT explorerRestart,clockInterval;
+HANDLE drawClock;
+UINT frameInterval=16;
+NOTIFYICONDATAW icon{};
+HICON appIcon;
+using Clock=std::chrono::steady_clock;
+Clock::time_point lastTick;
+std::vector<std::unique_ptr<Surface>> views;
+std::vector<HWND> temporary;
+Layout layout;
+bool menuOpen,quitting,paused;
+Hint hint;
+HWND activeExpandedHwnd;
+struct {
+    HWND view{};
+    std::optional<POINT> trigger;
+    HWND foregroundRoot{};
+} expansion;
+ULONGLONG leaveSince;
+std::vector<HWND> recent;
+constexpr UINT foregroundEvent=WM_APP+19, lostWindow=WM_APP+20;
+void syncCards();
+void collapseActive();
+void foreground(bool switched=true);
+void CALLBACK eventProc(HWINEVENTHOOK,DWORD event,HWND h,LONG object,LONG child,DWORD,DWORD) {
+    if (!h || object!=OBJID_WINDOW || child!=CHILDID_SELF) return;
+    if (event==EVENT_SYSTEM_FOREGROUND)
+        PostMessageW(controller,foregroundEvent,0,0);
+    else if (std::any_of(views.begin(),views.end(),[&](auto& v){ return v->source()==h; }))
+        PostMessageW(controller,lostWindow,reinterpret_cast<WPARAM>(h),event);
+}
+
+struct Drag {
+    HWND view{};
+    POINT origin{};
+    Gesture action{};
+    bool moved{};
+    bool pendingLayout{};
+    POINT latest{};
+} drag;
+
+bool addTray() {
+    icon={};
+    icon.cbSize=sizeof icon;
+    icon.hWnd=controller;
+    icon.uID=1;
+    icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;
+    icon.uCallbackMessage=trayEvent;
+    icon.hIcon=appIcon;
+    wcsncpy_s(icon.szTip,(L"SpinAny  ·  "+settings.modifier+L" 轻点右键打开菜单  ·  单击查看指南").c_str(),_TRUNCATE);
+    return Shell_NotifyIconW(NIM_ADD,&icon)!=FALSE;
+}
+
+void notice(const wchar_t* text) {
+    auto n=icon;
+    n.uFlags=NIF_INFO;
+    n.dwInfoFlags=NIIF_INFO|NIIF_NOSOUND;
+    wcscpy_s(n.szInfoTitle,L"SpinAny");
+    wcsncpy_s(n.szInfo,text,_TRUNCATE);
+    Shell_NotifyIconW(NIM_MODIFY,&n);
+}
+
+HWND makeOverlay() {
+    HWND hwnd=CreateWindowExW(overlayStyle,overlayClass,L"SpinAny",WS_POPUP,
+        0,0,4,4,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (hwnd) {
+        DWM_WINDOW_CORNER_PREFERENCE corners=DWMWCP_DONOTROUND;
+        DwmSetWindowAttribute(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&corners,sizeof corners);
+    }
+    return hwnd;
+}
+Surface* find(HWND hwnd) {
+    if (hwnd) for (auto& v:views) if (v->overlay()==hwnd) return v.get();
+    return nullptr;
+}
+Surface* bySource(HWND hwnd) {
+    for (auto& v:views) if (v->source()==hwnd && v->primary()) return v.get();
+    return nullptr;
+}
+bool transient(HWND hwnd) {
+    return std::find(temporary.begin(),temporary.end(),hwnd)!=temporary.end();
+}
+Surface* selected(bool underCursor=false) {
+    if (underCursor) {
+        POINT p{};
+        if (GetCursorPos(&p)) {
+            HWND hit=GetAncestor(WindowFromPoint(p),GA_ROOT);
+            if (auto* v=find(hit)) return v;
+            if (auto* v=bySource(hit)) return v;
+        }
+    }
+    if (auto* v=find(current)) return v;
+    return views.empty()?nullptr:views.back().get();
+}
+
+void schedule() {
+    UINT interval=activeExpandedHwnd?32:0;
+    if (paused || menuOpen || quitting) interval=0;
+    else if (drag.pendingLayout || hint.fading()) interval=frameInterval;
+    else for (auto& v:views) {
+        if (!v->ready() || v->peeking()) continue;
+        if (v->dirty() || v->animating()) { interval=frameInterval; break; }
+        if (!v->grouped() && v->motion().watchesMouse()) interval=32;
+    }
+    if (interval==clockInterval) return;
+    if (interval) {
+        // After a frame, the next mouse sample should wait only the remainder
+        // of the display interval, not another full interval plus draw time.
+        const auto now=Clock::now();
+        const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-lastTick).count();
+        const UINT delay=interval==frameInterval && drag.view ?
+            UINT(std::max(1LL,static_cast<long long>(interval)-elapsed)) : interval;
+        if (!clockInterval) lastTick=now;
+        if (drawClock) {
+            LARGE_INTEGER due{};
+            due.QuadPart=-10000LL*delay;
+            if (!SetWaitableTimer(drawClock,&due,interval,nullptr,nullptr,FALSE)) {
+                CloseHandle(drawClock);
+                drawClock=nullptr;
+            }
+        }
+        if (!drawClock && !SetTimer(controller,drawTimer,interval,nullptr)) return;
+    } else if (drawClock) CancelWaitableTimer(drawClock);
+    else KillTimer(controller,drawTimer);
+    clockInterval=interval;
+}
+
+void wakeStack() {
+    for (auto& v:views) v->wakeGravity();
+}
+
+void removeView(HWND hwnd) {
+    auto it=std::find_if(views.begin(),views.end(),[&](auto& v){return v->overlay()==hwnd;});
+    if (it==views.end()) return;
+    if (activeExpandedHwnd==(*it)->source()) activeExpandedHwnd=nullptr;
+    if (expansion.view==hwnd) expansion={};
+    std::erase(recent,hwnd);
+    if (current==hwnd) current=nullptr;
+    if (nativeView==hwnd) nativeView=nullptr;
+    if (waitingMenu==hwnd) waitingMenu=nullptr;
+    if (hovering==hwnd) hovering=nullptr;
+    if (drag.view==hwnd || (*it)->dragging()) {
+        hint.hide();
+        cancelMouse();
+        drag={};
+    }
+    auto old=std::move(*it);
+    views.erase(it);
+    if (old->motion().effect()==Effect::Gravity) wakeStack();
+    old->close();
+    if (hwnd!=spare) DestroyWindow(hwnd);
+    if (views.empty()) {
+        mouseViews(false);
+        KillTimer(controller,checkTimer);
+    }
+}
+
+void disband() {
+    if (layout.kind()==Arrangement::Free) return;
+    if (auto* v=find(drag.view); v && v->grouped()) {
+        hint.hide();
+        cancelMouse();
+        drag={};
+    }
+    for (auto* card:layout.cards()) if (card->visible() && !transient(card->overlay())) card->transition();
+    layout.clear();
+    for (auto hwnd:temporary) {
+        auto* v=find(hwnd);
+        if (current==hwnd && v) current=bySource(v->source())->overlay();
+        removeView(hwnd);
+    }
+    temporary.clear();
+}
+
+void release(HWND source) {
+    if (std::any_of(layout.cards().begin(),layout.cards().end(),
+                    [&](auto* v){return v->source()==source;})) disband();
+    while (auto* v=bySource(source)) removeView(v->overlay());
+    syncCards();
+    schedule();
+}
+void restoreAll() {
+    hint.hide();
+    cancelMouse();
+    drag={};
+    layout.clear();
+    temporary.clear();
+    while (!views.empty()) removeView(views.back()->overlay());
+    schedule();
+}
+void fail(HWND source,HRESULT hr) {
+    if (source) release(source);
+    if (hr==RO_E_CLOSED) return;
+    wchar_t message[184]{};
+    swprintf_s(message,L"此窗口无法继续托管，已取消变换。请检查窗口权限和捕获支持。 (0x%08lX)",hr);
+    notice(message);
+}
+
+Surface* add(HWND target,Surface* copy=nullptr) {
+    if (!copy && excluded(target,true)) {
+        notice(L"此窗口权限更高、无法访问或已在排除列表中，未接管。");
+        return nullptr;
+    }
+    HWND hwnd=find(spare) ? makeOverlay() : spare;
+    if (!hwnd) { notice(L"无法创建显示窗口。"); return nullptr; }
+    auto view=std::make_unique<Surface>(hwnd);
+    HRESULT hr=copy?view->share(*copy):view->open(target);
+    if (SUCCEEDED(hr) && views.empty() && !SetTimer(controller,checkTimer,250,nullptr)) hr=E_FAIL;
+    if (FAILED(hr)) {
+        view.reset();
+        if (hwnd!=spare) DestroyWindow(hwnd);
+        fail(nullptr,hr);
+        return nullptr;
+    }
+    views.push_back(std::move(view));
+    SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(views.back()->source()));
+    mouseViews(true);
+    return views.back().get();
+}
+
+// A dock is a set of independent HWNDs. Chain them once in stable order.
+// Never elevate a native application or change its original topmost bit.
+void syncCards() {
+    HWND above=activeExpandedHwnd;
+    auto order=[&](Surface& card) {
+        HWND h=card.overlay();
+        if (!card.shutter() || !card.visible()) return;
+        if (above) stackBelow(h,above);
+        else if (!(GetWindowLongW(h,GWL_EXSTYLE)&WS_EX_TOPMOST))
+            SetWindowPos(h,HWND_TOPMOST,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE);
+        above=h;
+    };
+    if (auto* front=find(expansion.view)) order(*front);
+    for (auto& card:views) if (card->overlay()!=expansion.view) order(*card);
+}
+
+void collapseActive() {
+    if (auto* v=find(expansion.view); v && !v->peeking() && v->shutter()) v->collapse();
+    expansion={};
+    HWND source=activeExpandedHwnd;
+    activeExpandedHwnd=nullptr;
+    leaveSince=0;
+    if (auto* v=bySource(source)) {
+        v->collapse();
+        HRESULT hr=v->native(false);
+        if (FAILED(hr)) fail(source,hr);
+    }
+    syncCards();
+    schedule();
+}
+
+void foreground(bool switched) {
+    HWND fg=GetForegroundWindow();
+    QUERY_USER_NOTIFICATION_STATE state{};
+    bool quiet=excluded(fg) || (SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+        state==QUNS_RUNNING_D3D_FULL_SCREEN);
+    if (paused!=quiet) {
+        paused=quiet;
+        bypassMouse(quiet);
+        if (quiet) {
+            hint.hide();
+            cancelMouse();
+            if (auto* v=find(drag.view)) { if (v->grouped()) layout.end(); else v->end(); }
+            drag={};
+            nativeView=activeExpandedHwnd=nullptr;
+            expansion={};
+            if (menuOpen) EndMenu();
+        }
+        std::vector<HWND> failed;
+        for (auto& v:views) if (v->primary()) {
+            if (!v->ready()) { failed.push_back(v->source()); continue; }
+            if (v->shutter()) v->collapse();
+            if (FAILED(v->native(quiet,false))) failed.push_back(v->source());
+        }
+        for (auto h:failed) release(h);
+        if (!quiet) { layout.order(); syncCards(); }
+        schedule();
+    }
+    if (switched && !quiet && !menuOpen && activeExpandedHwnd && fg && fg!=controller) {
+        const HWND root=GetAncestor(fg,GA_ROOTOWNER);
+        if (root==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER)) expansion.foregroundRoot=root;
+        else if (root!=expansion.foregroundRoot) collapseActive();
+    }
+}
+
+void showPending() {
+    bool revealed=false;
+    for (auto& v:views) {
+        if (!v->dirty() || !v->ready() || v->peeking()) continue;
+        const bool visible=v->visible();
+        HRESULT hr=v->refresh(false);
+        if (FAILED(hr)) { fail(v->source(),hr); return; }
+        revealed|=v->grouped() && !visible && v->visible();
+    }
+    if (revealed) layout.order();
+    syncCards();
+    schedule();
+}
+
+void update() {
+    if (menuOpen || paused) return;
+    const auto now=Clock::now();
+    double dt=std::chrono::duration<double>(now-lastTick).count();
+    lastTick=now;
+    if (drag.pendingLayout) {
+        drag.pendingLayout=false;
+        layout.drag(drag.latest);
+    }
+    POINT p{};
+    const bool hasCursor=GetCursorPos(&p)!=FALSE;
+    // A reveal can move the card away from the pointer. Keep it open until
+    // the pointer leaves the trigger point, with room for a few pixels of jitter.
+    constexpr LONG triggerSlop=3;
+    if (const auto& trigger=expansion.trigger; hasCursor && trigger &&
+        (std::abs(p.x-trigger->x)>triggerSlop || std::abs(p.y-trigger->y)>triggerSlop))
+        expansion.trigger.reset();
+    bool chord=modifierHeld();
+    if (auto* v=find(drag.view); v && !v->grouped() && drag.moved && drag.action!=Gesture::Move) {
+        if (chord) hint.angle(*v,drag.action);
+        else hint.release();
+    }
+    hint.fade();
+    HWND over=nullptr;
+    bool gravity=false;
+    HWND take=nullptr,ready=nullptr;
+    if (activeExpandedHwnd) {
+        over=GetAncestor(WindowFromPoint(p),GA_ROOT);
+        bool held=GetAsyncKeyState(VK_LBUTTON)<0 || GetAsyncKeyState(VK_RBUTTON)<0 ||
+                  GetAsyncKeyState(VK_MBUTTON)<0;
+        if (expansion.trigger || held ||
+            GetAncestor(over,GA_ROOTOWNER)==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER))
+            leaveSince=0;
+        else if (!leaveSince) leaveSince=GetTickCount64();
+        else if (GetTickCount64()-leaveSince>=ULONGLONG(settings.collapseMs)) collapseActive();
+    }
+    for (auto& v:views) {
+        if (!v->ready() || v->peeking()) continue;
+        if (v->shutter() && !over) over=GetAncestor(WindowFromPoint(p),GA_ROOT);
+        const auto before=v->motion().dock();
+        const bool hover=v->overlay()==over && !drag.view && !nativeView;
+        // Revealing a card can expose a second card under the stationary pointer.
+        if (hover && v->shutter() && before==Dock::Docked &&
+            expansion.trigger && expansion.view!=v->overlay()) continue;
+        const bool keepExpanded=expansion.trigger && expansion.view==v->overlay() && before==Dock::Expanded;
+        v->tick(dt,p,hover || keepExpanded,chord && !keepExpanded);
+        if (v->shutter()) {
+            const auto phase=v->motion().dock();
+            if (phase==Dock::Expanding && before!=phase) take=v->overlay();
+            if (phase==Dock::Expanded && v->nativeDock() && expansion.view==v->overlay()) ready=v->overlay();
+            if (phase==Dock::Returning && expansion.view==v->overlay()) expansion={};
+        }
+        if (v->motion().effect()==Effect::Gravity) gravity=true;
+    }
+    if (take) {
+        collapseActive();
+        expansion={take,p};
+        ready=nullptr;
+        syncCards();
+    }
+    if (gravity) for (size_t i=0;i<views.size();++i)
+        for (size_t j=i+1;j<views.size();++j) views[i]->collide(*views[j]);
+    showPending();
+    if (auto* v=find(ready); v && !v->dirty() && !nativeView && !drag.view && expansion.view==ready) {
+        auto source=v->source();
+        if (FAILED(v->native(true))) { release(source); return; }
+        if (GetForegroundWindow()!=source && !(GetWindowLongW(source,GWL_EXSTYLE)&WS_EX_TOPMOST))
+            SetWindowPos(source,HWND_TOP,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE);
+        activeExpandedHwnd=source;
+        // Windows can leave focus on the previous app when a hover attempts
+        // activation. Only a later change to another app should close the reveal.
+        expansion.foregroundRoot=GetAncestor(GetForegroundWindow(),GA_ROOTOWNER);
+        current=ready;
+        leaveSince=0;
+        syncCards();
+        schedule();
+    }
+}
+
+void inspect() {
+    foreground(false);
+    if (paused) return;
+    for (auto& v:views) if (v->pass()) v->grab(modifierHeld() || drag.view==v->overlay() || menuOpen);
+    for (auto& v:views) {
+        if (!v->primary()) continue;
+        HRESULT hr=v->check();
+        if (FAILED(hr)) { fail(v->source(),hr); return; }
+    }
+    layout.order();
+    syncCards();
+    schedule();
+}
+
+void select(Surface* v) {
+    if (!v) return;
+    current=v->overlay();
+    if (!transient(current)) {
+        std::erase(recent,current);
+        recent.insert(recent.begin(),current);
+    }
+    // Caption presses, transformed gestures and cube faces bypass Input::forward.
+    // Activate the real window before ordering its non-activating projections.
+    HWND source=v->source();
+    if (GetForegroundWindow()!=source) SetForegroundWindow(source);
+    if (v->grouped()) { layout.lift(v); layout.order(); }
+    else v->raise();
+}
+
+void arrange(Arrangement kind,Surface& target) {
+    HWND source=target.source();
+    HWND chosen=target.overlay();
+    disband();
+    auto* focus=find(chosen);
+    if (!focus) focus=bySource(source);
+    if (!focus) return;
+    std::vector<Surface*> cards{focus};
+    for (auto& v:views) {
+        if (v.get()!=focus && v->ready() && !v->peeking()) cards.push_back(v.get());
+        if (kind==Arrangement::Cube && cards.size()==6) break;
+    }
+    if (cards.size()<2) {
+        notice(L"请先托管两个窗口，或在「切割与镜像」中复制一个视图。");
+        return;
+    }
+    if (kind==Arrangement::Cube) {
+        // A partially populated cube repeats live views, never capture sessions.
+        const size_t original=cards.size();
+        while (cards.size()<6) {
+            auto* extra=add(nullptr,cards[cards.size()%original]);
+            if (!extra) {
+                for (auto h:temporary) removeView(h);
+                temporary.clear();
+                return;
+            }
+            temporary.push_back(extra->overlay());
+            cards.push_back(extra);
+        }
+    }
+    for (auto* card:cards) {
+        if (card->shutter()) { card->collapse(); if (expansion.view==card->overlay()) expansion={}; }
+        if (card->visible()) card->transition();
+    }
+    layout.start(kind,std::move(cards));
+    layout.order();
+    current=focus->overlay();
+}
+
+void split(Surface& v,UINT command) {
+    const bool side=command==splitVId;
+    if ((side && v.motion().size.x<32) || (command==splitHId && v.motion().size.y<32)) return;
+    auto* other=add(nullptr,&v);
+    if (!other) return;
+    if (command==cloneId) {
+        auto p=v.motion().place.center;
+        auto work=workArea(p);
+        double direction=p.x<(work.left+work.right)*.5 ? 1 : -1;
+        double distance=std::min(v.motion().size.x*v.motion().place.pose.scale*.72,
+                                 (work.right-work.left)*.32);
+        other->offset({direction*std::max(36.,distance),p.y<(work.top+work.bottom)*.5 ? 32. : -32.});
+    } else {
+        v.crop(side?Region{0,0,.5,1}:Region{0,0,1,.5});
+        other->crop(side?Region{.5,0,1,1}:Region{0,.5,1,1});
+        v.offset(side?Point{-4,0}:Point{0,-4});
+        other->offset(side?Point{4,0}:Point{0,4});
+    }
+    select(other);
+}
+
+void menu(bool tray,POINT at);
+
+void command(UINT id,Surface* v,POINT at) {
+    switch (id) {
+    case exitId: PostMessageW(controller,WM_CLOSE,0,0); return;
+    case allId: restoreAll(); return;
+    case helpId: showHelp(controller,appIcon,true); return;
+    case menuId: menu(true,at); return;
+    case restoreId: if (v) release(v->source()); return;
+    }
+    if (paused || !id || !v || !v->ready() || nativeView || drag.view || v->dragging()) return;
+    if (activeExpandedHwnd) {
+        auto key=v->overlay();
+        collapseActive();
+        v=find(key);
+        if (!v) return;
+    }
+    if (id==recentId) {
+        disband();
+        std::vector<HWND> chosen;
+        int count=0;
+        for (auto h:recent) if (auto* card=find(h); card && card->ready() && !card->peeking()) {
+            if (std::find(chosen.begin(),chosen.end(),card->source())!=chosen.end()) continue;
+            chosen.push_back(card->source());
+            auto work=workArea(card->motion().place.center);
+            card->dock(work,count);
+            if (++count==3) break;
+        }
+    } else if (id==cubeId || id==fanId) {
+        arrange(id==cubeId?Arrangement::Cube:Arrangement::Fan,*v);
+    } else if (id==detachId) {
+        disband();
+    } else if (!v->grouped()) {
+        const auto& pose=v->motion();
+        if (pose.effect()==Effect::Gravity || id==effectBase+UINT(Effect::Gravity)) wakeStack();
+        if (id>=dockBase && id<dockBase+4) {
+            v->dock(workArea(pose.place.center),int(id-dockBase));
+        } else if (id>=alphaBase && id<=alphaBase+100) {
+            v->opacity(int(id-alphaBase));
+        } else if (id>=effectBase && id<=effectBase+UINT(Effect::Shy)) {
+            auto mode=Effect(id-effectBase);
+            v->experiment(mode==pose.effect()?Effect::None:mode,v->local(at));
+        } else switch (id) {
+        case pinId: v->pin(!v->pinned()); break;
+        case passId: v->pass(!v->pass()); break;
+        case flipId: if (v->shutter()) v->experiment(Effect::None); v->flip(); break;
+        case inertiaId: v->inertia(); break;
+        case uprightId: v->upright(); v->transition(); break;
+        case mirrorId: v->mirror(); break;
+        case cloneId: case splitVId: case splitHId: split(*v,id); break;
+        case cropId:
+            if (pose.turned()) return;
+            v->selectCrop(!v->cropping());
+            if (v->cropping()) notice(L"在窗口上按住左键框出区域，松手裁剪。右键取消。");
+            break;
+        case fullId: v->resetCrop(); break;
+        case removeId: removeView(v->overlay()); break;
+        }
+    }
+    if (auto* front=find(expansion.view); front && !front->shutter()) expansion={};
+    for (auto& view:views) if (!view->grouped() && !view->shutter() && !view->pinned() &&
+        (GetWindowLongW(view->overlay(),GWL_EXSTYLE)&WS_EX_TOPMOST) &&
+        !(GetWindowLongW(view->source(),GWL_EXSTYLE)&WS_EX_TOPMOST)) view->raise();
+    showPending();
+}
+
+void menu(bool tray,POINT at) {
+    if (menuOpen || quitting || paused) return;
+    if (activeExpandedHwnd) collapseActive();
+    menuOpen=true;
+    mouseMenu(true);
+    schedule();
+    for (;;) {
+        auto* v=selected();
+        HWND key=v?v->overlay():nullptr;
+        std::vector<Surface*> list;
+        std::vector<HWND> handles;
+        for (auto& entry:views) {
+            if (transient(entry->overlay())) continue;
+            list.push_back(entry.get());
+            handles.push_back(entry->overlay());
+        }
+        // TrackPopupMenu dispatches other window messages. A source may have
+        // disappeared while the menu was open, so re-resolve every selection.
+        UINT id=chooseCommand(controller,at,v,list,layout.kind(),tray);
+        if (quitting) break;
+        if (id>=selectBase && id-selectBase<handles.size()) {
+            if (auto* other=find(handles[id-selectBase])) {
+                select(other);
+                continue;
+            }
+            break;
+        }
+        if (GetForegroundWindow()==controller && (id || !tray)) select(find(key));
+        command(id,find(key),at);
+        break;
+    }
+    mouseMenu(false);
+    menuOpen=false;
+    schedule();
+}
+
+void peek(bool show) {
+    if (paused) return;
+    if (show && activeExpandedHwnd) collapseActive();
+    if (show && (drag.view || menuOpen || nativeView)) return;
+    Surface* v=show?selected(true):find(nativeView);
+    if (!v || !v->ready()) return;
+    if (show) {
+        select(v);
+        nativeView=bySource(v->source())->overlay();
+    } else nativeView=nullptr;
+    HRESULT hr=v->native(show);
+    if (FAILED(hr)) fail(v->source(),hr);
+    else { layout.order(); syncCards(); schedule(); }
+}
+
+void start(UINT message,HWND target,POINT p,int delta) {
+    if (!target || menuOpen || quitting || nativeView || paused) return;
+    if (activeExpandedHwnd) collapseActive();
+    auto* v=find(target);
+    if (!v) v=bySource(target);
+    if (!v) v=add(target);
+    if (!v) return;
+    select(v);
+    if (v->motion().effect()==Effect::Gravity) wakeStack();
+    if (message==wheelZoom) {
+        if (v->grouped()) layout.zoom(delta);
+        else v->zoom(delta);
+        schedule();
+    } else {
+        auto mode=message==startRoll?Gesture::Roll:message==startTilt?Gesture::Tilt:Gesture::Move;
+        if (mode==Gesture::Roll && settings.centerMove && !v->grouped()) {
+            auto uv=v->local(p);
+            if (!v->ready()) {
+                auto box=v->plane().bounds();
+                uv={(p.x-box.left)/double(box.right-box.left),(p.y-box.top)/double(box.bottom-box.top)};
+            }
+            if (uv.x>=.2 && uv.x<=.8 && uv.y>=.2 && uv.y<=.8) mode=Gesture::Move;
+        }
+        drag={v->overlay(),p,mode,false};
+        if (v->grouped()) layout.begin(mode,p);
+        else v->begin(mode,p,GetMessageTime());
+    }
+}
+
+void magnet(Surface& v,POINT p,bool finishNow) {
+    if (v.grouped() || !settings.magnetic) return;
+    const auto work=workArea(xy(p));
+    const int distances[]{int(p.x-work.left),int(work.right-1-p.x),int(p.y-work.top),int(work.bottom-1-p.y)};
+    int edge=int(std::min_element(distances,distances+4)-distances);
+    if (distances[edge]>=24 || distances[edge]<0) { hint.hide(); return; }
+    if (finishNow) { v.dock(work,edge); hint.hide(); }
+    else hint.preview(work,edge,settings.edgeWidth);
+}
+
+void advanceDrag(POINT p,bool finishNow,bool tiltLocked) {
+    auto* v=find(drag.view);
+    if (!v) return;
+    auto distance=std::hypot(double(p.x-drag.origin.x),double(p.y-drag.origin.y));
+    if (drag.action!=Gesture::Tilt || distance>=6 || tiltLocked)
+        drag.moved=true;
+    if (drag.moved) {
+        // Coalesce expensive multi-window work, but always apply the exact
+        // release point before ending the gesture.
+        if (v->grouped() && !finishNow) {
+            drag.latest=p;
+            drag.pendingLayout=true;
+        } else if (v->grouped()) layout.drag(p);
+        else {
+            v->drag(p,GetMessageTime());
+            if (!finishNow && drag.action==Gesture::Move) magnet(*v,p,false);
+        }
+    }
+    if (!finishNow) { schedule(); return; }
+    if (v->grouped()) layout.end();
+    else {
+        v->end(GetMessageTime());
+        if (drag.action==Gesture::Move && distance>=4) magnet(*v,p,true);
+    }
+    hint.release();
+    if (!drag.moved) {
+        if (!v->ready()) waitingMenu=v->overlay();
+        else PostMessageW(controller,openMenu,reinterpret_cast<WPARAM>(v->overlay()),MAKELPARAM(p.x,p.y));
+    }
+    drag={};
+    showPending();
+}
+
+LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
+    auto* v=find(hwnd);
+    if (!v) return DefWindowProcW(hwnd,msg,wp,lp);
+    if (msg>=pointerBase+WM_MOUSEFIRST && msg<=pointerBase+WM_MOUSELAST) {
+        const UINT action=msg-pointerBase;
+        if (paused) return 0;
+        if (action==WM_LBUTTONDOWN || action==WM_RBUTTONDOWN || action==WM_MBUTTONDOWN ||
+            action==WM_XBUTTONDOWN) select(v);
+        const bool moving=v->movingCaption();
+        POINT at{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+        v->mouse(action,wp,at,GetMessageTime());
+        if ((moving || v->movingCaption()) && (action==WM_MOUSEMOVE || action==WM_LBUTTONUP)) {
+            magnet(*v,at,action==WM_LBUTTONUP);
+            if (action==WM_LBUTTONUP) hint.hide();
+        }
+        if (v->motion().effect()==Effect::Gravity && v->motion().gesture()==Gesture::Move) wakeStack();
+        schedule();
+        return 0;
+    }
+    switch (msg) {
+    case frameReady: {
+        const bool starting=!v->ready();
+        const auto before=v->motion().size;
+        HRESULT hr=v->refresh(true);
+        if (FAILED(hr)) { fail(v->source(),hr); return 0; }
+        // refresh() consumes the dirty flag. A fan needs the new aspect
+        // immediately, including when the capture owner is a sibling tile.
+        const auto after=v->motion().size;
+        if (!starting && v->grouped() && layout.kind()==Arrangement::Fan &&
+            (before.x!=after.x || before.y!=after.y)) {
+            layout.project();
+            showPending();
+            return 0;
+        }
+        if (starting && v->ready()) {
+            if (waitingMenu==hwnd) {
+                waitingMenu=nullptr;
+                POINT p{};
+                GetCursorPos(&p);
+                PostMessageW(controller,openMenu,reinterpret_cast<WPARAM>(hwnd),MAKELPARAM(p.x,p.y));
+            }
+            schedule();
+        }
+        return 0;
+    }
+    case WM_MOUSEACTIVATE:
+        select(v);
+        return MA_NOACTIVATEANDEAT;
+    case WM_RBUTTONUP: return 0;
+    case WM_XBUTTONDOWN: case WM_XBUTTONUP: return TRUE;
+    case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR:
+        if (v->cropping() || v->motion().back()) {
+            SetCursor(LoadCursorW(nullptr,v->cropping()?IDC_CROSS:IDC_HAND));
+            return TRUE;
+        }
+        break;
+    case WM_MOUSEMOVE:
+        if (v->visible() && !drag.view && !v->dragging() && !menuOpen) {
+            if (hovering!=hwnd) {
+                TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,hwnd,0};
+                if (TrackMouseEvent(&track)) hovering=hwnd;
+            }
+            POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+            ClientToScreen(hwnd,&p);
+            v->mouse(WM_MOUSEMOVE,wp,p,GetMessageTime());
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        if (hovering==hwnd) hovering=nullptr;
+        v->leave();
+        return 0;
+    case WM_CLOSE:
+        release(v->source());
+        return 0;
+    }
+    return DefWindowProcW(hwnd,msg,wp,lp);
+}
+
+LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
+    if (msg==explorerRestart && controller) { addTray(); return 0; }
+    POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+    switch (msg) {
+    case foregroundEvent: foreground(); return 0;
+    case lostWindow:
+        if (auto* view=bySource(reinterpret_cast<HWND>(wp)); view &&
+            (lp==EVENT_SYSTEM_MINIMIZESTART || !IsWindow(view->source()))) release(view->source());
+        return 0;
+    case chordChanged:
+        for (auto& v:views) if (v->pass()) v->grab(modifierHeld() || menuOpen || drag.view==v->overlay());
+        if (!modifierHeld()) hint.release();
+        schedule();
+        return 0;
+    case safetyKey:
+        if (menuOpen) EndMenu();
+        if (!paused) command(wp==VK_END?exitId:restoreId,selected(true),p);
+        return 0;
+    case startRoll: case startTilt: case startMove: case wheelZoom:
+        start(msg,reinterpret_cast<HWND>(wp),p,static_cast<int>(lp));
+        return 0;
+    case advance: case finish: advanceDrag(p,msg==finish,wp!=0); return 0;
+    case holdNative: peek(wp!=0); return 0;
+    case openMenu:
+        if (auto* v=find(reinterpret_cast<HWND>(wp))) {
+            select(v);
+            menu(false,p);
+        }
+        return 0;
+    case WM_TIMER:
+        if (wp==drawTimer && clockInterval) update();
+        if (wp==checkTimer) inspect();
+        return 0;
+    case trayEvent:
+        if (lp==WM_RBUTTONUP) { GetCursorPos(&p); menu(true,p); }
+        if (lp==WM_LBUTTONUP) showHelp(hwnd,appIcon,true);
+        return 0;
+    case WM_COMMAND:
+    case WM_HOTKEY:
+        GetCursorPos(&p);
+        command(LOWORD(wp),selected(msg==WM_HOTKEY && LOWORD(wp)==restoreId),p);
+        return 0;
+    case WM_QUERYENDSESSION: return TRUE;
+    case WM_ENDSESSION: if (!wp) return 0; [[fallthrough]];
+    case WM_CLOSE:
+        quitting=true;
+        if (menuOpen) EndMenu();
+        restoreAll();
+        PostQuitMessage(0);
+        return 0;
+    case WM_SETTINGCHANGE: theme(hwnd); return 0;
+    case WM_DISPLAYCHANGE:
+        restoreAll();
+        return 0;
+    }
+    return DefWindowProcW(hwnd,msg,wp,lp);
+}
+
+int run(HINSTANCE instance,bool quiet) {
+    appIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));
+    WNDCLASSW wc{};
+    wc.hInstance=instance;
+    wc.lpszClassName=controlClass;
+    wc.lpfnWndProc=controlProc;
+    wc.hIcon=appIcon;
+    if (!RegisterClassW(&wc)) return 1;
+    wc.lpszClassName=overlayClass;
+    wc.lpfnWndProc=planeProc;
+    wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    if (!RegisterClassW(&wc)) return 1;
+    explorerRestart=RegisterWindowMessageW(L"TaskbarCreated");
+    controller=CreateWindowExW(WS_EX_TOOLWINDOW,controlClass,L"SpinAny",WS_POPUP,
+        0,0,0,0,nullptr,nullptr,instance,nullptr);
+    spare=makeOverlay();
+    if (!controller || !spare) return 1;
+    Veil::recover();
+    theme(controller);
+    const bool configured=loadSettings();
+    bool active=addTray() && startMouse(controller);
+    if (active) {
+        auto watch=[](DWORD event) {
+            return SetWinEventHook(event,event,nullptr,eventProc,0,0,WINEVENT_OUTOFCONTEXT);
+        };
+        HWINEVENTHOOK events[]{watch(EVENT_SYSTEM_FOREGROUND),watch(EVENT_OBJECT_DESTROY),
+                              watch(EVENT_SYSTEM_MINIMIZESTART)};
+        foreground();
+        if (!quiet) showHelp(controller,appIcon,false);
+        if (!configured) notice(L"config.json 无法读取，已使用默认设置。");
+        // WM_TIMER is low priority. A busy WGC source or continuous mouse
+        // input must not starve the animation and layout of the other views.
+        DEVMODEW mode{};
+        mode.dmSize=sizeof mode;
+        if (EnumDisplaySettingsW(nullptr,ENUM_CURRENT_SETTINGS,&mode) && mode.dmDisplayFrequency>=60)
+            frameInterval=std::clamp(1000u/UINT(mode.dmDisplayFrequency),7u,16u);
+        drawClock=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                        TIMER_MODIFY_STATE|SYNCHRONIZE);
+        MSG message{};
+        bool running=true;
+        while (running) {
+            if (clockInterval && drawClock) {
+                const auto status=MsgWaitForMultipleObjectsEx(1,&drawClock,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+                if (status==WAIT_FAILED) break;
+                if (status==WAIT_OBJECT_0) update();
+                // Also drain input after a slow frame, even if the next tick is ready.
+                for (int i=0;i<64 && PeekMessageW(&message,nullptr,0,0,PM_REMOVE);++i) {
+                    if (message.message==WM_QUIT) { running=false; break; }
+                    TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                    if (message.message==frameReady) break;
+                }
+                continue;
+            } else if (GetMessageW(&message,nullptr,0,0)<=0) break;
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+        for (auto event:events) if (event) UnhookWinEvent(event);
+    } else if (!quiet) {
+        MessageBoxW(nullptr,L"无法创建托盘图标或注册手势钩子。",L"SpinAny",MB_ICONWARNING);
+    }
+    stopMouse();
+    restoreAll();
+    if (drawClock) CloseHandle(drawClock);
+    hideHelp();
+    hint.close();
+    Shell_NotifyIconW(NIM_DELETE,&icon);
+    DestroyWindow(spare);
+    DestroyWindow(controller);
+    return active?0:1;
+}
+} // namespace
+} // namespace spin
+
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
+    using namespace spin;
+    if (!wcsncmp(args,L"--guard ",8)) return guardMain(args);
+    bool quiet=!wcscmp(args,L"--tray");
+    HANDLE mutex=CreateMutexW(nullptr,FALSE,L"Local\\SpinAny.Desktop");
+    if (!mutex) return 1;
+    if (GetLastError()==ERROR_ALREADY_EXISTS) {
+        if (HWND other=FindWindowW(controlClass,nullptr); other && !quiet)
+            PostMessageW(other,WM_COMMAND,helpId,0);
+        CloseHandle(mutex);
+        return 0;
+    }
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) { CloseHandle(mutex); return 1; }
+    const int status=run(instance,quiet);
+    RoUninitialize();
+    CloseHandle(mutex);
+    return status;
+}

@@ -1,0 +1,34 @@
+#pragma once
+#include "surface.h"
+
+namespace spin {
+enum class Arrangement { Free, Cube, Fan };
+
+// A structure only overrides the displayed geometry. Removing it leaves the
+// independent poses, crops, toggles and source capture sessions untouched.
+class Layout {
+    Arrangement kind_{};
+    std::vector<Surface*> cards_;
+    std::vector<Surface*> frontToBack_;
+    Point center_{}, origin_{}, startCenter_{};
+    Pose pose_{}, startPose_{};
+    double side_{}, spread_{}, startSpread_{};
+    size_t front_{};
+    Gesture gesture_{};
+    void cube(Point translation);
+    void fan(Point translation);
+
+public:
+    Arrangement kind() const { return kind_; }
+    const std::vector<Surface*>& cards() const { return cards_; }
+    void start(Arrangement kind,std::vector<Surface*> cards);
+    void clear();
+    void order() const;
+    void lift(Surface* card);
+    void begin(Gesture gesture,POINT p);
+    void drag(POINT p);
+    void end() { gesture_=Gesture::None; }
+    void zoom(int delta);
+    void project(Point translation={});
+};
+} // namespace spin

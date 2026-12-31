@@ -1,0 +1,9 @@
+{
+  "modifier": "Ctrl+Alt",
+  "centerMove": true,
+  "magnetic": true,
+  "hoverMs": 150,
+  "collapseMs": 300,
+  "edgeWidth": 112,
+  "blacklist": []
+}
