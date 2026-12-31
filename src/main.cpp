@@ -379,9 +379,12 @@ void update() {
     };
     bool gravity=false;
     HWND take=nullptr,ready=nullptr;
-    if (activeExpandedHwnd) {
-        const bool engaged=!hasCursor || held() ||
-            GetAncestor(hit(),GA_ROOTOWNER)==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER);
+    const auto* expanded=find(expansion.view);
+    if (activeExpandedHwnd || (expanded && expanded->shutter() && expanded->motion().dock()==Dock::Expanded)) {
+        const bool engaged=!hasCursor || held() || (activeExpandedHwnd
+            ? hit() && GetAncestor(hit(),GA_ROOTOWNER)==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER)
+            : expanded->peeking() || expanded->cropping() || expanded->dragging() ||
+              drag.view==expansion.view || hit()==expansion.view);
         if (expansion.hover.shouldCollapse(GetTickCount64(),settings.collapseMs,engaged)) {
             collapseActive();
             queriedHit=false;
@@ -391,17 +394,15 @@ void update() {
         if (!v->ready() || v->peeking()) continue;
         if (v->shutter()) {
             const auto before=v->motion().dock();
-            const bool keepExpanded=expansion.view==v->overlay() && before==Dock::Expanded &&
-                (expansion.hover.onTrigger() || held() || !hasCursor);
-            bool over=hit()==v->overlay() && !drag.view && !nativeView;
-            bool inhibit=chord && !keepExpanded;
+            bool over=false;
+            bool inhibit=chord;
             if (before==Dock::Docked || before==Dock::Peeking) {
                 // Remember the real hit while hover is suppressed, so a recently
                 // closed card is rearmed only after the pointer actually leaves it.
                 over=!hasCursor || hit()==v->overlay();
                 inhibit|=!hasCursor || drag.view || nativeView || !expansion.hover.mayPreview(held());
             }
-            v->tick(dt,p,over || keepExpanded,inhibit);
+            v->tick(dt,p,over,inhibit);
             const auto phase=v->motion().dock();
             if (phase==Dock::Expanding && before!=phase) take=v->overlay();
             if (phase==Dock::Expanded && v->nativeDock() && expansion.view==v->overlay()) ready=v->overlay();

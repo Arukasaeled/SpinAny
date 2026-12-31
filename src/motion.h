@@ -22,7 +22,7 @@ class Motion {
     Pose rate_{}, springPose_{};
     Gesture gesture_{};
     Effect effect_{};
-    double radius_{}, fold_{}, hoverTime_{};
+    double radius_{}, fold_{};
     uint32_t last_{};
     int edge_{},pressure_{};
     bool turned_{}, awake_{}, rotating_{}, blocked_{}, hasNative_{};

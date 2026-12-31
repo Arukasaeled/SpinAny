@@ -197,7 +197,7 @@ void Motion::setEdge(Bounds work) {
 void Motion::returnCard(bool block) {
     dock_=Dock::Returning;
     from_=place;
-    progress_=hoverTime_=0;
+    progress_=0;
     blocked_=block;
     wake();
 }
@@ -211,6 +211,8 @@ void Motion::dockAt(Bounds work,int edge) {
 }
 
 void Motion::shutter(double dt,bool over,bool inhibit) {
+    // The controller tracks the pointer across both native and projected views.
+    if (dock_==Dock::Expanded) return;
     if (!over && dock_==Dock::Docked) blocked_=false;
     over=over && !inhibit;
     const double hover=settings.hoverMs*.001;
@@ -223,14 +225,6 @@ void Motion::shutter(double dt,bool over,bool inhibit) {
         progress_=0;
     }
     if (dock_==Dock::Peeking && !over) returnCard(false);
-    if (dock_==Dock::Expanded) {
-        hoverTime_=over ? 0 : hoverTime_+dt;
-        if (hoverTime_<settings.collapseMs*.001) {
-            awake_|=!over;
-            return;
-        }
-        returnCard();
-    }
     const bool vertical=edge_<2,first=edge_%2==0;
     const auto work=monitor_;
     const double w=work.right-work.left,h=work.bottom-work.top;

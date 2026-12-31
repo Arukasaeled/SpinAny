@@ -147,6 +147,7 @@ void watchers() {
         CHECK(m.place.pose.yaw==0 && m.place.pose.pitch==0 && m.place.pose.roll==0);
         drag(m,Gesture::Move,0,0); // A caption click must not re-dock the panel.
         CHECK(m.depth()==0);
+        m.returnCard(); // The controller requests the return once the pointer leaves.
         CHECK(settle(m) && atEdge() && m.depth()>0);
         m.select(Effect::None,work);
         CHECK(settle(m) && near(m.place.center,c));
@@ -220,6 +221,7 @@ void dockHover() {
     hover.sample(x+3,y-3);
     CHECK(hover.onTrigger() && hover.mayRevealNative(false,false) && !hover.mayRevealNative(true,true));
     CHECK(!hover.shouldCollapse(5000,300,false));
+    CHECK(settle(a,{},false) && a.dock()==Dock::Expanded);
     for (int i=0;i<30;++i) tick(b,true);
     CHECK(b.dock()==Dock::Docked); // The opening card exposes a second card underneath.
 
@@ -228,13 +230,23 @@ void dockHover() {
     CHECK(hover.mayRevealNative(true,false)); // Moving onto the opening view is allowed.
     hover.sample(x,y);
     CHECK(!hover.onTrigger()); // Returning to the point cannot rearm the original trigger.
-    CHECK(!hover.shouldCollapse(5100,300,false));
-    CHECK(!hover.shouldCollapse(5399,300,true)); // Re-entry or a held button cancels this timer.
-    CHECK(!hover.shouldCollapse(5400,300,false));
-    CHECK(!hover.shouldCollapse(5699,300,false));
-    CHECK(hover.shouldCollapse(5700,300,false));
+    const auto sampleExpanded=[&](std::uint64_t now,bool engaged,bool chord=false) {
+        if (hover.shouldCollapse(now,300,engaged)) a.returnCard();
+        // Let the first observation follow a long frame. Animation time and
+        // modifiers must not affect the elapsed time spent outside the view.
+        a.tick(2,work,{},engaged,chord);
+    };
+    sampleExpanded(9000,false);
+    sampleExpanded(9299,false);
+    CHECK(a.dock()==Dock::Expanded);
+    sampleExpanded(9300,true,true); // Holding a button or re-entering cancels the timer.
+    sampleExpanded(9900,true,true);
+    sampleExpanded(10000,false);
+    sampleExpanded(10299,false);
+    CHECK(a.dock()==Dock::Expanded);
+    sampleExpanded(10300,false);
+    CHECK(a.dock()==Dock::Returning);
 
-    a.returnCard();
     CHECK(settle(a,{},true));
     hover.revealFrom(x,y);
     tick(a,true);
