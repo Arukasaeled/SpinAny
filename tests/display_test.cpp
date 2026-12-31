@@ -15,15 +15,22 @@ HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
 #include <thread>
 
 namespace {
+enum class PopupChange { Display, RemoveView };
+PopupChange popupChange{};
 bool notified{}, timedOut{}, inMenu{}, restored{};
 HWND overlay;
 
-void CALLBACK changeDisplay(HWND hwnd,UINT,UINT_PTR id,DWORD) {
+void CALLBACK changeWhilePopup(HWND hwnd,UINT,UINT_PTR id,DWORD) {
     KillTimer(hwnd,id);
     GUITHREADINFO info{sizeof info};
     inMenu=GetGUIThreadInfo(GetCurrentThreadId(),&info) && (info.flags&GUI_POPUPMENUMODE);
-    SendMessageW(hwnd,WM_DISPLAYCHANGE,32,MAKELPARAM(1280,720));
-    restored=spin::views.empty() && !IsWindow(overlay);
+    if (popupChange==PopupChange::Display) {
+        SendMessageW(hwnd,WM_DISPLAYCHANGE,32,MAKELPARAM(1280,720));
+        restored=spin::views.empty() && !IsWindow(overlay);
+    } else {
+        spin::removeView(overlay);
+        restored=spin::views.size()==1 && !IsWindow(overlay);
+    }
     notified=true;
 }
 
@@ -87,6 +94,34 @@ bool verifyFullScreenRecovery(HWND app) {
     return entered && resumed && timerStopped && keptExclusion && !paused;
 }
 
+bool verifyPopupChange(PopupChange change) {
+    using namespace spin;
+    popupChange=change;
+    notified=timedOut=inMenu=restored=false;
+    overlay=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
+        nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (!overlay) return false;
+    // Entries waiting for a first capture frame are sufficient to show
+    // the menu's recovery action without requiring GPU capture.
+    if (change==PopupChange::RemoveView) {
+        HWND other=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
+            nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        if (!other) { DestroyWindow(overlay); return false; }
+        views.push_back(std::make_unique<Surface>(other));
+    }
+    views.push_back(std::make_unique<Surface>(overlay));
+    const bool armed=SetTimer(controller,10,30,changeWhilePopup) &&
+        SetTimer(controller,11,1000,cancelPopup);
+    if (armed) menu(MenuOrigin::Guide,{40,80});
+    KillTimer(controller,10);
+    KillTimer(controller,11);
+    if (!views.empty()) restoreAll();
+    std::printf("%s received=%d, popup active at delivery=%d, "
+        "released expected views=%d, fallback timeout=%d\n",
+        change==PopupChange::Display?"Display change":"View removal",notified,inMenu,restored,timedOut);
+    return armed && notified && inMenu && restored && !timedOut;
+}
+
 bool verify() {
     using namespace spin;
     WNDCLASSW wc{};
@@ -96,24 +131,16 @@ bool verify() {
     if (!RegisterClassW(&wc)) return false;
     controller=CreateWindowW(controlClass,L"SpinAny",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
-    overlay=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
+    const auto app=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
-    if (!controller || !overlay) return false;
-    const bool recoveryControls=verifyPausedControls(overlay);
-    const bool fullScreenRecovery=verifyFullScreenRecovery(overlay);
-    // An entry waiting for a first capture frame is sufficient to show
-    // the menu's recovery action without requiring GPU capture.
-    views.push_back(std::make_unique<Surface>(overlay));
-    const bool armed=SetTimer(controller,10,30,changeDisplay) &&
-        SetTimer(controller,11,1000,cancelPopup);
-    if (armed) menu(MenuOrigin::Guide,{40,80});
-    KillTimer(controller,10);
-    KillTimer(controller,11);
-    if (!views.empty()) restoreAll();
+    if (!controller || !app) return false;
+    const bool recoveryControls=verifyPausedControls(app);
+    const bool fullScreenRecovery=verifyFullScreenRecovery(app);
+    const bool displayChange=verifyPopupChange(PopupChange::Display);
+    const bool viewRemoval=verifyPopupChange(PopupChange::RemoveView);
+    DestroyWindow(app);
     DestroyWindow(controller);
-    std::printf("Display change received=%d, popup active at delivery=%d, "
-        "view released=%d, fallback timeout=%d\n",notified,inMenu,restored,timedOut);
-    return recoveryControls && fullScreenRecovery && armed && notified && inMenu && restored && !timedOut;
+    return recoveryControls && fullScreenRecovery && displayChange && viewRemoval;
 }
 }
 

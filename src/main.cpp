@@ -33,6 +33,8 @@ std::vector<std::unique_ptr<Surface>> views;
 std::vector<HWND> temporary;
 Layout layout;
 bool menuOpen,quitting,paused,excludedForeground,fullScreen;
+std::optional<HWND> popupTarget;
+bool popupInvalidated;
 bool trayVersion4;
 TrayRetry trayRetry;
 enum class MenuOrigin { View, Guide, Tray };
@@ -178,9 +180,17 @@ void interruptInteractions() {
     hint.hide();
 }
 
+void dismissPopup() {
+    if (!popupTarget || popupInvalidated) return;
+    popupInvalidated=true;
+    EndMenu();
+}
+
 void removeView(HWND hwnd) {
     auto it=std::find_if(views.begin(),views.end(),[&](auto& v){return v->overlay()==hwnd;});
     if (it==views.end()) return;
+    // The target and the numbered view list are snapshots taken at open.
+    if (popupTarget==hwnd || !transient(hwnd)) dismissPopup();
     if (activeExpandedHwnd==(*it)->source()) activeExpandedHwnd=nullptr;
     if (expansion.view==hwnd) expansion={};
     std::erase(recent,hwnd);
@@ -206,6 +216,7 @@ void removeView(HWND hwnd) {
 
 void disband() {
     if (layout.kind()==Arrangement::Free) return;
+    dismissPopup();
     if (auto* v=find(drag.view); v && v->grouped()) {
         hint.hide();
         cancelMouse();
@@ -229,6 +240,7 @@ void release(HWND source) {
     schedule();
 }
 void restoreAll() {
+    if (!views.empty()) dismissPopup();
     hint.hide();
     cancelMouse();
     drag={};
@@ -316,6 +328,7 @@ void foreground(HWND fg,bool switched) {
     }
     const bool quiet=excludedForeground || fullScreen;
     if (paused!=quiet) {
+        dismissPopup();
         paused=quiet;
         bypassMouse(quiet);
         if (quiet) {
@@ -323,7 +336,6 @@ void foreground(HWND fg,bool switched) {
             interruptInteractions();
             nativeView=activeExpandedHwnd=nullptr;
             expansion={};
-            if (menuOpen) EndMenu();
         }
         std::vector<HWND> failed;
         for (auto& v:views) if (v->primary()) {
@@ -617,9 +629,11 @@ void menu(MenuOrigin origin,POINT at) {
             list.push_back(entry.get());
             handles.push_back(entry->overlay());
         }
-        // TrackPopupMenu dispatches other window messages. A source may have
-        // disappeared while the menu was open, so re-resolve every selection.
-        UINT id=chooseCommand(controller,at,find(targetView),list,layout.kind(),mode);
+        popupTarget=targetView;
+        popupInvalidated=false;
+        const UINT chosen=chooseCommand(controller,at,find(targetView),list,layout.kind(),mode);
+        popupTarget.reset();
+        const UINT id=popupInvalidated?0:chosen;
         if (quitting) break;
         if (!paused && id>=selectBase && id-selectBase<handles.size()) {
             if (auto* other=find(handles[id-selectBase]); other && other->ready() && !other->peeking()) {
@@ -652,7 +666,8 @@ void menu(MenuOrigin origin,POINT at) {
     if (returnFocus && GetForegroundWindow()==controller) {
         if (origin==MenuOrigin::Tray) Shell_NotifyIconW(NIM_SETFOCUS,&icon);
         else if (origin==MenuOrigin::Guide) focusHelp();
-        else if (!paused && IsWindow(initialSource)) SetForegroundWindow(initialSource);
+        else if (!paused && IsWindowVisible(initialSource) && !IsIconic(initialSource))
+            SetForegroundWindow(initialSource);
     }
     schedule();
 }
@@ -845,7 +860,7 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     case safetyKey:
         if (wp==VK_END || (wp==VK_BACK && !paused)) {
-            if (menuOpen) EndMenu();
+            dismissPopup();
             if (wp==VK_END) command(exitId,nullptr);
             else command(restoreId,selected(true));
         }
@@ -893,13 +908,13 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_ENDSESSION: if (!wp) return 0; [[fallthrough]];
     case WM_CLOSE:
         quitting=true;
-        if (menuOpen) EndMenu();
+        dismissPopup();
         restoreAll();
         PostQuitMessage(0);
         return 0;
     case WM_SETTINGCHANGE: theme(hwnd); return 0;
     case WM_DISPLAYCHANGE:
-        if (menuOpen) EndMenu();
+        dismissPopup();
         restoreAll();
         return 0;
     }
