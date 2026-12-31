@@ -1,5 +1,6 @@
 #include "mouse.h"
 #include "config.h"
+#include "safety_keys.h"
 #include "wheel_target.h"
 #include <atomic>
 #include <initializer_list>
@@ -11,7 +12,7 @@ std::atomic_bool hosted, inMenu, cancelPending;
 std::atomic_bool bypass;
 std::atomic_uint special;
 bool spaceHeld;
-UINT safetyHeld;
+SafetyKeys safetyKeys;
 unsigned keyBit(DWORD vk) {
     switch (vk) {
     case VK_LCONTROL: case VK_RCONTROL: return 1;
@@ -192,16 +193,9 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
     const auto vk=reinterpret_cast<KBDLLHOOKSTRUCT*>(data)->vkCode;
     const bool isDown=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
     const auto bit=keyBit(vk);
-    if (vk==safetyHeld && safetyHeld) {
-        if (!isDown) safetyHeld=0;
-        return 1;
-    }
-    if (!bypass && isDown && (vk==VK_BACK || vk==VK_END) &&
-        pressed(VK_CONTROL) && pressed(VK_MENU) && !pressed(vk)) {
-        safetyHeld=vk;
-        PostMessageW(sink,safetyKey,vk,0);
-        return 1;
-    }
+    if ((vk==VK_BACK || vk==VK_END) &&
+        safetyKeys.handle(vk,isDown,bypass,pressed(VK_CONTROL) && pressed(VK_MENU),pressed(vk),
+            [](UINT key) { return PostMessageW(sink,safetyKey,key,0)!=FALSE; })) return 1;
     if (bit && (settings.keys&bit)) {
         if (!isDown) wheelTarget.clear();
         if (bit==16 && (!bypass || (special&16))) {

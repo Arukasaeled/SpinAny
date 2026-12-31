@@ -24,3 +24,9 @@ if (Needs-Build 'build\wheel_target_test.exe' @('tests\wheel_target_test.cpp','s
 }
 & .\build\wheel_target_test.exe
 if ($LASTEXITCODE) { throw 'Wheel target tests failed.' }
+
+if (Needs-Build 'build\safety_keys_test.exe' @('tests\safety_keys_test.cpp','src\safety_keys.h','tools\toolchain.ps1')) {
+    Invoke-Compiler tests\safety_keys_test.cpp /Fobuild\safety_keys_test.obj /Febuild\safety_keys_test.exe
+}
+& .\build\safety_keys_test.exe
+if ($LASTEXITCODE) { throw 'Safety key tests failed.' }

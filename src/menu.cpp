@@ -35,17 +35,20 @@ std::wstring name(Surface& view) {
 } // namespace
 
 UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surface*>& views,
-                   Arrangement layout,bool tray) {
+                   Arrangement layout,MenuMode mode) {
     HMENU m=CreatePopupMenu();
     if (!m) return 0;
-    bool active=selected && selected->ready() && !selected->peeking();
+    const bool recovery=mode==MenuMode::Recovery;
+    const bool active=!recovery && selected && selected->ready() && !selected->peeking();
     const bool group=layout!=Arrangement::Free;
-    if (active) {
+    if (recovery) {
+        item(m,0,L"手势已暂停",false,false);
+    } else if (active) {
         item(m,0,name(*selected).c_str(),false,false);
     } else {
         item(m,0,views.empty()?(L"在窗口上按 "+settings.modifier+L" 轻点右键").c_str():L"正在接入或临时回正",false,false);
     }
-    if (std::any_of(views.begin(),views.end(),[&](Surface* v){
+    if (!recovery && std::any_of(views.begin(),views.end(),[&](Surface* v){
         return v!=selected && v->ready() && !v->peeking();
     })) {
         HMENU list=CreatePopupMenu();
@@ -113,7 +116,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
         item(m,restoreId,L"恢复此应用原窗\tCtrl+Alt+Backspace");
         if (views.size()>1) item(m,allId,L"全部恢复");
     } else if (!views.empty()) item(m,allId,L"全部恢复");
-    if (tray || !active) {
+    if (mode!=MenuMode::View || !active) {
         separator(m);
         item(m,helpId,L"操作指南");
         item(m,exitId,L"退出并全部恢复\tCtrl+Alt+End");
@@ -121,7 +124,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
     }
     SetForegroundWindow(owner);
     const UINT chosen=TrackPopupMenuEx(m,TPM_RIGHTBUTTON|TPM_RETURNCMD|TPM_NONOTIFY|
-        (tray?TPM_BOTTOMALIGN:0),p.x,p.y,owner,nullptr);
+        (mode!=MenuMode::View?TPM_BOTTOMALIGN:0),p.x,p.y,owner,nullptr);
     DestroyMenu(m);
     PostMessageW(owner,WM_NULL,0,0);
     return chosen;

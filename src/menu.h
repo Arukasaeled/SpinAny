@@ -9,6 +9,7 @@ enum Command : UINT {
     recentId,pinId,passId,dockBase=40,
     effectBase=50,alphaBase=100, selectBase=1000
 };
+enum class MenuMode { View, General, Recovery };
 UINT chooseCommand(HWND owner,POINT p,Surface* selected,
-                   const std::vector<Surface*>& views,Arrangement layout,bool tray);
+                   const std::vector<Surface*>& views,Arrangement layout,MenuMode mode);
 }

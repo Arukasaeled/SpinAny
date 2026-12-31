@@ -594,7 +594,8 @@ void command(UINT id,Surface* v,std::optional<POINT> at={}) {
 }
 
 void menu(MenuOrigin origin,POINT at) {
-    if (menuOpen || quitting || paused) return;
+    if (menuOpen || quitting || (paused && origin==MenuOrigin::View)) return;
+    const auto mode=paused?MenuMode::Recovery:origin==MenuOrigin::View?MenuMode::View:MenuMode::General;
     if (activeExpandedHwnd) collapseActive();
     menuOpen=true;
     mouseMenu(true);
@@ -615,9 +616,9 @@ void menu(MenuOrigin origin,POINT at) {
         }
         // TrackPopupMenu dispatches other window messages. A source may have
         // disappeared while the menu was open, so re-resolve every selection.
-        UINT id=chooseCommand(controller,at,find(targetView),list,layout.kind(),origin!=MenuOrigin::View);
-        if (quitting || paused) break;
-        if (id>=selectBase && id-selectBase<handles.size()) {
+        UINT id=chooseCommand(controller,at,find(targetView),list,layout.kind(),mode);
+        if (quitting) break;
+        if (!paused && id>=selectBase && id-selectBase<handles.size()) {
             if (auto* other=find(handles[id-selectBase]); other && other->ready() && !other->peeking()) {
                 targetView=other->overlay();
                 continue;
@@ -629,7 +630,7 @@ void menu(MenuOrigin origin,POINT at) {
         } else if (id==allId) {
             command(id,nullptr);
             returnFocus=true;
-        } else if (auto* v=find(targetView); id && v && v->ready() && !v->peeking()) {
+        } else if (auto* v=find(targetView); !paused && id && v && v->ready() && !v->peeking()) {
             select(v,GetForegroundWindow()==controller);
             command(id,v,origin==MenuOrigin::View && targetView==initialView?std::optional{at}:std::nullopt);
         } else {
@@ -645,10 +646,10 @@ void menu(MenuOrigin origin,POINT at) {
     while (PeekMessageW(&stale,nullptr,pointerBase+WM_MOUSEFIRST,pointerBase+WM_MOUSELAST,PM_REMOVE)) {}
     mouseMenu(false);
     menuOpen=false;
-    if (returnFocus && !paused && GetForegroundWindow()==controller) {
+    if (returnFocus && GetForegroundWindow()==controller) {
         if (origin==MenuOrigin::Tray) Shell_NotifyIconW(NIM_SETFOCUS,&icon);
         else if (origin==MenuOrigin::Guide) focusHelp();
-        else if (IsWindow(initialSource)) SetForegroundWindow(initialSource);
+        else if (!paused && IsWindow(initialSource)) SetForegroundWindow(initialSource);
     }
     schedule();
 }
@@ -840,8 +841,11 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         schedule();
         return 0;
     case safetyKey:
-        if (menuOpen) EndMenu();
-        if (!paused) command(wp==VK_END?exitId:restoreId,selected(true),p);
+        if (wp==VK_END || (wp==VK_BACK && !paused)) {
+            if (menuOpen) EndMenu();
+            if (wp==VK_END) command(exitId,nullptr);
+            else command(restoreId,selected(true));
+        }
         return 0;
     case startRoll: case startTilt: case startMove: case wheelZoom:
         start(msg,reinterpret_cast<HWND>(wp),p,static_cast<int>(lp));
