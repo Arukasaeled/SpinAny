@@ -18,7 +18,7 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 
 | 想改的内容 | 入口 |
 | --- | --- |
-| 全局手势、托盘、停靠和悬停 | [`src/main.cpp`](../src/main.cpp)、[`src/mouse.cpp`](../src/mouse.cpp)、[`src/dock_hover.h`](../src/dock_hover.h) |
+| 全局手势、托盘、停靠和悬停 | [`src/main.cpp`](../src/main.cpp)、[`src/mouse.cpp`](../src/mouse.cpp)、[`src/tray.h`](../src/tray.h)、[`src/dock_hover.h`](../src/dock_hover.h) |
 | 捕获共享、投影窗口生命周期 | [`src/capture.cpp`](../src/capture.cpp)、[`src/surface.cpp`](../src/surface.cpp) |
 | 原窗口可见性和异常恢复 | [`src/veil.cpp`](../src/veil.cpp) |
 | 渲染、投影命中、应用输入映射 | [`src/render.cpp`](../src/render.cpp)、[`src/plane.h`](../src/plane.h)、[`src/input.h`](../src/input.h) |
@@ -36,7 +36,7 @@ powershell -File .\tests\config.ps1
 powershell -File .\tests\recovery.ps1
 ```
 
-`-Stage` 将 EXE 写到 `build/SpinAny.exe`，保留根目录的发行包。`run-headless.ps1` 运行几何和运动测试。`recovery.ps1` 用不可见的测试窗口验证临时回正、异常退出和应用无响应时的恢复。`tests/run.ps1` 还会运行捕获、渲染和输入集成测试，需要交互式 Windows 桌面及 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
+`-Stage` 将 EXE 写到 `build/SpinAny.exe`，保留根目录的发行包。`run-headless.ps1` 检查几何、运动和托盘通知解析。`recovery.ps1` 用不可见的测试窗口验证临时回正、异常退出和应用无响应时的恢复。`tests/run.ps1` 还会运行捕获、渲染和输入集成测试，需要交互式 Windows 桌面及 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 

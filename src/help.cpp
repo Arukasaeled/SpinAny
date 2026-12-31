@@ -200,6 +200,13 @@ void showHelp(HWND owner, HICON icon, bool activate) {
 void hideHelp() {
     if (help) DestroyWindow(help);
 }
+void focusHelp() {
+    if (help && SetForegroundWindow(help)) SetFocus(GetDlgItem(help,14));
+}
+void helpMenuPoint(POINT& p) {
+    RECT box{};
+    if (help && GetWindowRect(GetDlgItem(help,14),&box)) p={box.left,box.top};
+}
 bool helpMessage(MSG& message) {
     // Let the native dialog manager handle Tab, Enter and Escape for the guide.
     return help && message.message>=WM_KEYFIRST && message.message<=WM_KEYLAST &&

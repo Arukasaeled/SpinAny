@@ -4,6 +4,7 @@
 #include "mouse.h"
 #include "help.h"
 #include "dock_hover.h"
+#include "tray.h"
 #include <windowsx.h>
 #include <shellapi.h>
 #include <roapi.h>
@@ -16,6 +17,7 @@ namespace spin {
 namespace {
 constexpr wchar_t controlClass[]=L"SpinAny.Controller";
 constexpr UINT trayEvent=WM_APP+4, openMenu=WM_APP+5;
+constexpr UINT trayIconId=1;
 constexpr UINT checkTimer=1,drawTimer=2;
 HWND controller,spare,current,hovering,nativeView,waitingMenu;
 UINT explorerRestart,clockInterval;
@@ -29,6 +31,8 @@ std::vector<std::unique_ptr<Surface>> views;
 std::vector<HWND> temporary;
 Layout layout;
 bool menuOpen,quitting,paused;
+bool trayVersion4;
+enum class MenuOrigin { View, Guide, Tray };
 Hint hint;
 HWND activeExpandedHwnd;
 struct {
@@ -62,12 +66,28 @@ bool addTray() {
     icon={};
     icon.cbSize=sizeof icon;
     icon.hWnd=controller;
-    icon.uID=1;
-    icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;
+    icon.uID=trayIconId;
+    icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP;
     icon.uCallbackMessage=trayEvent;
     icon.hIcon=appIcon;
     wcsncpy_s(icon.szTip,(L"SpinAny  ·  "+settings.modifier+L" 轻点右键打开菜单  ·  单击查看指南").c_str(),_TRUNCATE);
-    return Shell_NotifyIconW(NIM_ADD,&icon)!=FALSE;
+    trayVersion4=false;
+    if (!Shell_NotifyIconW(NIM_ADD,&icon)) return false;
+    icon.uVersion=NOTIFYICON_VERSION_4;
+    trayVersion4=Shell_NotifyIconW(NIM_SETVERSION,&icon)!=FALSE;
+    icon.uVersion=0;
+    return true;
+}
+
+POINT trayMenuPoint() {
+    // WM_CONTEXTMENU does not guarantee an anchor in the v4 callback.
+    NOTIFYICONIDENTIFIER target{sizeof target,controller,trayIconId,{}};
+    RECT box{};
+    if (trayVersion4 && SUCCEEDED(Shell_NotifyIconGetRect(&target,&box)))
+        return {box.left+(box.right-box.left)/2,box.top};
+    POINT p{};
+    GetCursorPos(&p);
+    return p;
 }
 
 void notice(const wchar_t* text) {
@@ -503,14 +523,14 @@ void split(Surface& v,UINT command) {
     select(other);
 }
 
-void menu(bool tray,POINT at);
+void menu(MenuOrigin origin,POINT at);
 
 void command(UINT id,Surface* v,POINT at) {
     switch (id) {
     case exitId: PostMessageW(controller,WM_CLOSE,0,0); return;
     case allId: restoreAll(); return;
     case helpId: showHelp(controller,appIcon,true); return;
-    case menuId: menu(true,at); return;
+    case menuId: menu(MenuOrigin::Guide,at); return;
     case restoreId: if (v) release(v->source()); return;
     }
     if (paused || !id || !v || !v->ready() || nativeView || drag.view || v->dragging()) return;
@@ -569,12 +589,13 @@ void command(UINT id,Surface* v,POINT at) {
     showPending();
 }
 
-void menu(bool tray,POINT at) {
+void menu(MenuOrigin origin,POINT at) {
     if (menuOpen || quitting || paused) return;
     if (activeExpandedHwnd) collapseActive();
     menuOpen=true;
     mouseMenu(true);
     schedule();
+    bool dismissed=false;
     for (;;) {
         auto* v=selected();
         HWND key=v?v->overlay():nullptr;
@@ -587,7 +608,7 @@ void menu(bool tray,POINT at) {
         }
         // TrackPopupMenu dispatches other window messages. A source may have
         // disappeared while the menu was open, so re-resolve every selection.
-        UINT id=chooseCommand(controller,at,v,list,layout.kind(),tray);
+        UINT id=chooseCommand(controller,at,v,list,layout.kind(),origin!=MenuOrigin::View);
         if (quitting) break;
         if (id>=selectBase && id-selectBase<handles.size()) {
             if (auto* other=find(handles[id-selectBase])) {
@@ -596,12 +617,19 @@ void menu(bool tray,POINT at) {
             }
             break;
         }
-        if (GetForegroundWindow()==controller && (id || !tray)) select(find(key));
+        if (GetForegroundWindow()==controller) {
+            if (id || origin==MenuOrigin::View) select(find(key));
+            else dismissed=true;
+        }
         command(id,find(key),at);
         break;
     }
     mouseMenu(false);
     menuOpen=false;
+    if (dismissed && !paused) {
+        if (origin==MenuOrigin::Tray) Shell_NotifyIconW(NIM_SETFOCUS,&icon);
+        else if (origin==MenuOrigin::Guide) focusHelp();
+    }
     schedule();
 }
 
@@ -797,7 +825,7 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case openMenu:
         if (auto* v=find(reinterpret_cast<HWND>(wp))) {
             select(v);
-            menu(false,p);
+            menu(MenuOrigin::View,p);
         }
         return 0;
     case WM_TIMER:
@@ -805,12 +833,16 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         if (wp==checkTimer) inspect();
         return 0;
     case trayEvent:
-        if (lp==WM_RBUTTONUP) { GetCursorPos(&p); menu(true,p); }
-        if (lp==WM_LBUTTONUP) showHelp(hwnd,appIcon,true);
+        switch (trayAction(trayVersion4,trayIconId,wp,lp)) {
+        case TrayAction::Guide: showHelp(hwnd,appIcon,true); break;
+        case TrayAction::Menu: menu(MenuOrigin::Tray,trayMenuPoint()); break;
+        case TrayAction::None: break;
+        }
         return 0;
     case WM_COMMAND:
     case WM_HOTKEY:
         GetCursorPos(&p);
+        if (msg==WM_COMMAND && LOWORD(wp)==menuId) helpMenuPoint(p);
         command(LOWORD(wp),selected(msg==WM_HOTKEY && LOWORD(wp)==restoreId),p);
         return 0;
     case WM_QUERYENDSESSION: return TRUE;

@@ -12,3 +12,9 @@ if (Needs-Build 'build\motion_test.exe' @('tests\motion_test.cpp','src\dock_hove
 }
 & .\build\motion_test.exe
 if ($LASTEXITCODE) { throw 'Motion tests failed.' }
+
+if (Needs-Build 'build\tray_test.exe' @('tests\tray_test.cpp','src\tray.h','tools\toolchain.ps1')) {
+    Invoke-Compiler tests\tray_test.cpp /Fobuild\tray_test.obj /Febuild\tray_test.exe
+}
+& .\build\tray_test.exe
+if ($LASTEXITCODE) { throw 'Tray tests failed.' }
