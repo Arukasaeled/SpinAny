@@ -194,7 +194,7 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
     const bool isDown=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
     const auto bit=keyBit(vk);
     if ((vk==VK_BACK || vk==VK_END) &&
-        safetyKeys.handle(vk,isDown,bypass,pressed(VK_CONTROL) && pressed(VK_MENU),pressed(vk),
+        safetyKeys.handle(vk,isDown,bypass,pressed(VK_CONTROL) && pressed(VK_MENU),pressed(vk),hosted,
             [](UINT key) { return PostMessageW(sink,safetyKey,key,0)!=FALSE; })) return 1;
     if (bit && (settings.keys&bit)) {
         if (!isDown) wheelTarget.clear();
