@@ -1,4 +1,5 @@
 # Opt-in desktop test. Run from the project root in an idle interactive session.
+param([switch]$Stage)
 . "$PSScriptRoot\ExplorerProbeBase.ps1"
 function Wait-Flip($label) {
     $watch=[Diagnostics.Stopwatch]::StartNew()
@@ -71,7 +72,8 @@ function Wait-Layout($total,$visible,$label) {
 $char=$null
 $space=$false
 try {
-    Start-ExSpin
+    if ($Stage) { Start-ExSpin "$PWD\build\SpinAny.exe" }
+    else { Start-ExSpin }
     Start-ExFixture
     Enable-ExFixture
     if (![ExProbe]::SetWindowPos($target,-2,0,0,0,0,19)) {throw 'Cannot release Explorer topmost'}
@@ -220,6 +222,27 @@ try {
     Move-ToSample ($mx+$dx) ($my+$dy) $other
     Send-Click $other
     Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $map -and [ExProbe]::RootHit($sharedX,$cy) -eq $other } 'click raises charmap over Explorer'
+
+    # Keep CharMap foreground and scroll the exposed Explorer projection. The
+    # zoom should change only its geometry, without activating or reordering it.
+    $wheelBase=[ExProbe]::Rect($plane)
+    $wheelOrder=(Get-Planes) -join ','
+    foreach ($delta in -120,120) {
+        Move-ToSample $cx $cy $plane
+        try {
+            Start-Chord $map
+            $p=[ExProbe]::Cursor()
+            if ($p.X -ne $cx -or $p.Y -ne $cy -or [ExProbe]::RootHit($cx,$cy) -ne $plane) { throw 'Lost Explorer wheel point' }
+            [ExProbe]::MouseInput(0x800,$delta)
+        } finally { Stop-ExMods }
+        if ($delta -lt 0) {
+            Wait-Ex { [math]::Abs([ExProbe]::Rect($plane).W-$wheelBase.W/1.12) -lt 3 } 'background Explorer wheel zoom'
+        } else {
+            Wait-Ex { [ExProbe]::Similar([ExProbe]::Rect($plane),$wheelBase,1) } 'restore Explorer wheel zoom step'
+        }
+        Assert-State ([ExProbe]::GetForegroundWindow() -eq $map -and ((Get-Planes) -join ',') -eq $wheelOrder -and
+            [ExProbe]::RootHit($sharedX,$cy) -eq $other -and (Test-Other)) "wheel $delta preserves foreground and overlapping plane order"
+    }
     Move-ToSample $cx $cy $plane
     Send-Click $plane
     Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $target -and [ExProbe]::RootHit($sharedX,$cy) -eq $plane } 'click returns to Explorer'

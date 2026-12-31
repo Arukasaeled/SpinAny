@@ -46,8 +46,18 @@ foreach ($name in $modules) {
     $objects += $obj
 }
 if (!$CoreOnly) {
-    if (Needs-Build 'build\SpinAny.res' @('src\SpinAny.rc','src\SpinAny.ico')) {
-        & rc.exe /nologo /Isrc /fobuild\SpinAny.res src\SpinAny.rc
+    if (Needs-Build 'build\SpinAny.res' @('src\SpinAny.rc','src\SpinAny.ico','VERSION','build.ps1')) {
+        $version = (Get-Content -Raw -LiteralPath 'VERSION').Trim()
+        if ($version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') {
+            throw 'VERSION must contain a version in major.minor.patch form.'
+        }
+        $versionParts = @($version.Split('.') | ForEach-Object { [int]$_ })
+        if ($versionParts | Where-Object { $_ -gt 65535 }) { throw 'VERSION fields cannot exceed 65535.' }
+        Set-Content -LiteralPath 'build\spinany_version.h' -Encoding Ascii -Value @(
+            "#define SPINANY_VERSION_NUM $($versionParts -join ','),0"
+            "#define SPINANY_VERSION_TEXT `"$version`""
+        )
+        & rc.exe /nologo /Isrc /Ibuild /fobuild\SpinAny.res src\SpinAny.rc
         if ($LASTEXITCODE) { throw 'Resource compilation failed' }
     }
     $objects += 'build\SpinAny.res'

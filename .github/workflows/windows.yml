@@ -1,0 +1,52 @@
+name: Windows x64
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      SPINANY_WINDOWS_SDK_VERSION: '10.0.26100.0'
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check version tag
+        if: github.ref_type == 'tag'
+        run: |
+          $version = (Get-Content -Raw -LiteralPath 'VERSION').Trim()
+          if ($env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match v$version from VERSION."
+          }
+      - name: Build SpinAny
+        run: .\build.ps1 -Stage
+      - name: Check executable version
+        run: |
+          $version = (Get-Content -Raw -LiteralPath 'VERSION').Trim()
+          $info = (Get-Item -LiteralPath 'build\SpinAny.exe').VersionInfo
+          if ($info.FileVersion -cne $version -or $info.ProductVersion -cne $version) {
+            throw "Expected version $version. Found file version $($info.FileVersion) and product version $($info.ProductVersion)."
+          }
+      - name: Run geometry and motion tests
+        run: .\tests\run-headless.ps1
+      - name: Upload tagged build
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SpinAny-${{ github.ref_name }}-windows-x64
+          path: |
+            build/SpinAny.exe
+            LICENSE
+          if-no-files-found: error

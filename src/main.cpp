@@ -409,13 +409,14 @@ void inspect() {
     schedule();
 }
 
-void select(Surface* v) {
+void select(Surface* v,bool activate=true) {
     if (!v) return;
     current=v->overlay();
     if (!transient(current)) {
         std::erase(recent,current);
         recent.insert(recent.begin(),current);
     }
+    if (!activate) return;
     // Caption presses, transformed gestures and cube faces bypass Input::forward.
     // Activate the real window before ordering its non-activating projections.
     HWND source=v->source();
@@ -608,7 +609,7 @@ void start(UINT message,HWND target,POINT p,int delta) {
     if (!v) v=bySource(target);
     if (!v) v=add(target);
     if (!v) return;
-    select(v);
+    select(v,message!=wheelZoom);
     if (v->motion().effect()==Effect::Gravity) wakeStack();
     if (message==wheelZoom) {
         if (v->grouped()) layout.zoom(delta);
@@ -858,14 +859,18 @@ int run(HINSTANCE instance,bool quiet) {
                 // Also drain input after a slow frame, even if the next tick is ready.
                 for (int i=0;i<64 && PeekMessageW(&message,nullptr,0,0,PM_REMOVE);++i) {
                     if (message.message==WM_QUIT) { running=false; break; }
-                    TranslateMessage(&message);
-                    DispatchMessageW(&message);
+                    if (!helpMessage(message)) {
+                        TranslateMessage(&message);
+                        DispatchMessageW(&message);
+                    }
                     if (message.message==frameReady) break;
                 }
                 continue;
             } else if (GetMessageW(&message,nullptr,0,0)<=0) break;
-            TranslateMessage(&message);
-            DispatchMessageW(&message);
+            if (!helpMessage(message)) {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
         }
         for (auto event:events) if (event) UnhookWinEvent(event);
     } else if (!quiet) {

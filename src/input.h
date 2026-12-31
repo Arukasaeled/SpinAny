@@ -103,6 +103,66 @@ class Input {
         }
     }
 
+    bool chromiumWheel(HWND target, POINT screen, UINT msg, WPARAM keys) const {
+        COLORREF key{};
+        BYTE alpha{};
+        DWORD flags{};
+        DWORD_PTR result{};
+        if (!GetLayeredWindowAttributes(root_, &key, &alpha, &flags) || alpha ||
+            !(flags & LWA_ALPHA) ||
+            !SendMessageTimeoutW(root_, WM_NULL, 0, 0, SMTO_ABORTIFHUNG|SMTO_BLOCK, 40, &result))
+            return false;
+
+        const LONG style=GetWindowLongW(root_, GWL_EXSTYLE);
+        const bool through=(style & WS_EX_TRANSPARENT)!=0;
+        if (through && !SetWindowLongW(root_, GWL_EXSTYLE, style & ~WS_EX_TRANSPARENT))
+            return false;
+        // DirectComposition hosts can hit at zero alpha. Other Chromium hosts
+        // need a minimally visible surface just for the synchronous dispatch.
+        const bool expose=!(style & WS_EX_NOREDIRECTIONBITMAP);
+        bool ready=!expose || SetLayeredWindowAttributes(root_, key, 1, flags);
+        auto hitTarget=[target](HWND hit) { return hit==target || (hit && IsChild(target, hit)); };
+        HWND under=ready ? WindowFromPoint(screen) : nullptr;
+        HWND previous=nullptr;
+        constexpr UINT zFlags=SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER|SWP_NOSENDCHANGING;
+        if (ready && under && !hitTarget(under) && !belongs(under)) {
+            // Chromium repeats the desktop hit test when receiving the wheel.
+            // Lift only within the existing Z-order band. Keep topmost covers
+            // and owned popups out of this path.
+            const HWND cover=GetAncestor(under, GA_ROOT);
+            const HWND before=GetWindow(root_, GW_HWNDPREV);
+            const HWND popup=GetWindow(root_, GW_ENABLEDPOPUP);
+            const auto sameBand=[style](HWND w) {
+                return w && ((GetWindowLongW(w, GWL_EXSTYLE)^style) & WS_EX_TOPMOST)==0;
+            };
+            if (sameBand(cover) && sameBand(before) && !GetWindow(root_, GW_OWNER) &&
+                (!popup || popup==root_)) {
+                HWND above=before;
+                while (above && above!=cover && sameBand(above)) above=GetWindow(above, GW_HWNDPREV);
+                if (above==cover) {
+                    // An explicit neighbor avoids the foreground restrictions
+                    // that can make a cross-thread HWND_TOP call a no-op.
+                    const HWND anchor=GetWindow(cover, GW_HWNDPREV);
+                    if (SetWindowPos(root_, sameBand(anchor) ? anchor : HWND_TOP, 0, 0, 0, 0, zFlags)) {
+                        previous=before;
+                        under=WindowFromPoint(screen);
+                    }
+                }
+            }
+        }
+        const bool sent=hitTarget(under) && belongs(target) &&
+            SendMessageTimeoutW(target, msg, keys, coordinates(target, screen, true),
+                                SMTO_ABORTIFHUNG|SMTO_BLOCK, 80, &result);
+        if (belongs(root_)) {
+            if (expose) SetLayeredWindowAttributes(root_, key, 0, flags);
+            if (through) SetWindowLongW(root_, GWL_EXSTYLE, GetWindowLongW(root_, GWL_EXSTYLE)|WS_EX_TRANSPARENT);
+            if (previous && IsWindow(previous) &&
+                ((GetWindowLongW(previous,GWL_EXSTYLE)^style) & WS_EX_TOPMOST)==0)
+                SetWindowPos(root_, previous, 0, 0, 0, 0, zFlags);
+        }
+        return sent;
+    }
+
 public:
     explicit Input(bool activate=true) : activate_(activate) {}
     bool dragging() const { return buttons_ != 0; }
@@ -184,35 +244,8 @@ public:
         if (wheel) {
             wchar_t cls[64]{};
             GetClassNameW(target,cls,64);
-            if (wcsncmp(cls,L"Chrome_WidgetWin_",17)==0) {
-                // Chromium checks WindowFromPoint even for an explicitly addressed
-                // wheel message. Enable hits for the duration of the synchronous
-                // dispatch only. Do not route through unrelated foreground windows.
-                DWORD flags{};
-                COLORREF key{};
-                BYTE alpha{};
-                DWORD_PTR result{};
-                if (!GetLayeredWindowAttributes(root_,&key,&alpha,&flags) || alpha ||
-                    !SendMessageTimeoutW(root_,WM_NULL,0,0,SMTO_ABORTIFHUNG|SMTO_BLOCK,40,&result))
-                    return false;
-                const LONG style=GetWindowLongW(root_,GWL_EXSTYLE);
-                const bool through=(style & WS_EX_TRANSPARENT)!=0;
-                if (through && !SetWindowLongW(root_,GWL_EXSTYLE,style & ~WS_EX_TRANSPARENT))
-                    return false;
-                // DirectComposition hosts already hit at zero alpha. Ordinary
-                // WebView2 hosts need a nonzero alpha for this dispatch.
-                const bool lift=!(style & WS_EX_NOREDIRECTIONBITMAP);
-                if (lift) SetLayeredWindowAttributes(root_,key,1,flags);
-                HWND under=WindowFromPoint(screen);
-                BOOL ok=(under==target || IsChild(target,under)) &&
-                    SendMessageTimeoutW(target,msg,keys,coordinates(target,screen,true),
-                                        SMTO_ABORTIFHUNG|SMTO_BLOCK,80,&result);
-                if (belongs(root_)) {
-                    if (lift) SetLayeredWindowAttributes(root_,key,0,flags);
-                    if (through) SetWindowLongW(root_,GWL_EXSTYLE,GetWindowLongW(root_,GWL_EXSTYLE)|WS_EX_TRANSPARENT);
-                }
-                return ok!=0;
-            }
+            if (wcsncmp(cls,L"Chrome_WidgetWin_",17)==0)
+                return chromiumWheel(target,screen,msg,keys);
         }
         if (!PostMessageW(target, msg, keys, coordinates(target, screen, wheel))) {
             reset();

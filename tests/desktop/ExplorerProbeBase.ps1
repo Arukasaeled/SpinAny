@@ -12,9 +12,9 @@ function Wait-Ex($test,[string]$label,[int]$ms=4100) {
 function Send-Ex($wnd,[uint32]$msg,[IntPtr]$wp=0,[IntPtr]$lp=0) {
     if (!$wnd -or ![ExProbe]::PostMessage($wnd,$msg,$wp,$lp)) {throw "Could not send $msg to test HWND"}
 }
-function Start-ExSpin {
+function Start-ExSpin([string]$exe="$PWD\SpinAny.exe") {
     if ([ExProbe]::FindWindow('SpinAny.Controller',$null) -ne 0 -or (Get-Process -Name SpinAny -ErrorAction SilentlyContinue)) {throw 'An existing SpinAny instance is running'}
-    $script:spin=Start-Process -FilePath "$PWD\SpinAny.exe" -ArgumentList '--tray' -WindowStyle Hidden -PassThru
+    $script:spin=Start-Process -FilePath $exe -ArgumentList '--tray' -WindowStyle Hidden -PassThru
     Wait-Ex {
         $script:control=Find-ExWindow 'SpinAny.Controller' $spin
         $script:plane=Find-ExWindow 'SpinAny.Plane' $spin
@@ -23,7 +23,7 @@ function Start-ExSpin {
     "Test SpinAny PID=$($spin.Id) control=$control plane=$plane"
 }
 function Start-ExFixture {
-    if (!(Test-Path -LiteralPath "$PWD\SpinAny.exe")) { throw "Run from the project directory." }
+    if (!(Test-Path -LiteralPath "$PWD\build.ps1" -PathType Leaf)) { throw "Run from the project directory." }
     [void](New-Item -Path "$PWD\build" -ItemType Directory -Force)
     $script:folderName='SpinAny-test-'+([guid]::NewGuid().ToString('N').Substring(0,10))
     $script:folder=New-Item -Path "$PWD\build\$folderName" -ItemType Directory

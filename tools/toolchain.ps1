@@ -13,8 +13,14 @@ if (!$env:VCToolsInstallDir) {
     $vc = (Get-ChildItem -LiteralPath "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
 } else { $vc = $env:VCToolsInstallDir }
 $sdk = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots').KitsRoot10
-$ver = (Get-ChildItem -LiteralPath "$sdk\Include" -Directory | Where-Object { Test-Path -LiteralPath "$($_.FullName)\cppwinrt\winrt\Windows.Graphics.Capture.h" } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
-if (!$ver) { throw 'Windows SDK with C++/WinRT headers required.' }
+$ver = $env:SPINANY_WINDOWS_SDK_VERSION
+if (!$ver) {
+    $ver = (Get-ChildItem -LiteralPath "$sdk\Include" -Directory | Where-Object { Test-Path -LiteralPath "$($_.FullName)\cppwinrt\winrt\Windows.Graphics.Capture.h" } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
+}
+if (!$ver -or !(Test-Path -LiteralPath "$sdk\Include\$ver\cppwinrt\winrt\Windows.Graphics.Capture.h")) {
+    throw "Windows SDK with C++/WinRT headers required. Requested SDK: $ver"
+}
+Write-Host "MSVC $(Split-Path -Leaf $vc) (x64), Windows SDK $ver"
 $env:PATH = "$vc\bin\Hostx64\x64;$sdk\bin\$ver\x64;$env:PATH"
 $env:INCLUDE = "$vc\include;$sdk\Include\$ver\ucrt;$sdk\Include\$ver\shared;$sdk\Include\$ver\um;$sdk\Include\$ver\winrt;$sdk\Include\$ver\cppwinrt"
 $env:LIB = "$vc\lib\x64;$sdk\Lib\$ver\ucrt\x64;$sdk\Lib\$ver\um\x64"

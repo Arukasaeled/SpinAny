@@ -1,16 +1,11 @@
 # Run from a normal interactive desktop. Only the test fixture uses WebView2.
-. "$PSScriptRoot\..\build.ps1" -CoreOnly
-if (Needs-Build 'build\plane_test.exe' @('tests\plane_test.cpp','src\plane.h','src\cloth.h')) {
-    Invoke-Compiler tests\plane_test.cpp /Fobuild\plane_test.obj /Febuild\plane_test.exe
-}
-& .\build\plane_test.exe
-if ($LASTEXITCODE) { throw 'Plane tests failed.' }
+. "$PSScriptRoot\run-headless.ps1"
 
-if (Needs-Build 'build\motion_test.exe' @('tests\motion_test.cpp','build\motion.obj')) {
-    Invoke-Compiler tests\motion_test.cpp /Fobuild\motion_test.obj /Febuild\motion_test.exe /link build\motion.obj
+if (Needs-Build 'build\input_test.exe' @('tests\input_test.cpp','src\input.h','tools\toolchain.ps1')) {
+    Invoke-Compiler tests\input_test.cpp /Fobuild\input_test.obj /Febuild\input_test.exe /link user32.lib imm32.lib
 }
-& .\build\motion_test.exe
-if ($LASTEXITCODE) { throw 'Motion tests failed.' }
+& .\build\input_test.exe
+if ($LASTEXITCODE) { throw 'Window input tests failed.' }
 
 if (Needs-Build 'build\guard_test.exe' @('tests\guard_test.cpp','build\veil.obj')) {
     Invoke-Compiler tests\guard_test.cpp /Fobuild\guard_test.obj /Febuild\guard_test.exe /link build\veil.obj user32.lib

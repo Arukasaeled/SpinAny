@@ -4,6 +4,7 @@ using System.Text;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 public static class ExProbe {
     public class Pose {
         public RECT Frame;
@@ -47,6 +48,78 @@ public static class ExProbe {
         } } finally {ReleaseDC(IntPtr.Zero,dc);}
         return hits;
     }
+    public sealed class Cover : IDisposable {
+        readonly Thread thread;
+        uint tid;
+        public IntPtr Window { get; private set; }
+        public IntPtr Anchor { get; private set; }
+
+        public Cover(int x,int y,int width,int height) {
+            var ready=new TaskCompletionSource<IntPtr>();
+            thread=new Thread(()=>{
+                tid=GetCurrentThreadId();
+                SetThreadDpiAwarenessContext((IntPtr)(-4));
+                var cls=new WNDCLASS {
+                    proc=DefWindowProc, instance=GetModuleHandle(null), background=(IntPtr)6,
+                    name="SpinAny.WheelFixture."+Guid.NewGuid().ToString("N"),
+                };
+                if(RegisterClass(ref cls)==0) { ready.SetResult(IntPtr.Zero); return; }
+                var window=CreateWindowEx(0,cls.name,"SpinAny wheel fixture",0x00C00000,
+                    x,y,width,height,IntPtr.Zero,IntPtr.Zero,cls.instance,IntPtr.Zero);
+                var anchor=CreateWindowEx(0x80,cls.name,null,0x80000000,
+                    x,y,0,0,IntPtr.Zero,IntPtr.Zero,cls.instance,IntPtr.Zero);
+                try {
+                    // Leave one hidden normal window above the cover so its Z
+                    // order can be adjusted without activating or pinning Chrome.
+                    if(window==IntPtr.Zero || anchor==IntPtr.Zero ||
+                        !SetWindowPos(anchor,(IntPtr)(-1),0,0,0,0,0x13) ||
+                        !SetWindowPos(anchor,(IntPtr)(-2),0,0,0,0,0x13) ||
+                        !SetWindowPos(window,anchor,x,y,width,height,0x50) ||
+                        GetWindow(window,3)!=anchor) {
+                        ready.SetResult(IntPtr.Zero);
+                        return;
+                    }
+                    Anchor=anchor;
+                    ready.SetResult(window);
+                    MSG msg;
+                    while(GetMessage(out msg,IntPtr.Zero,0,0)>0)DispatchMessage(ref msg);
+                } finally {
+                    if(window!=IntPtr.Zero)DestroyWindow(window);
+                    if(anchor!=IntPtr.Zero)DestroyWindow(anchor);
+                    UnregisterClass(cls.name,cls.instance);
+                    GC.KeepAlive(cls.proc);
+                }
+            });
+            thread.IsBackground=true;
+            thread.Start();
+            Window=ready.Task.GetAwaiter().GetResult();
+            if(Window==IntPtr.Zero)throw new Exception("Cannot create wheel cover fixture");
+        }
+        public void Dispose() {
+            if(thread.IsAlive && (!PostThreadMessage(tid,0x12,IntPtr.Zero,IntPtr.Zero) || !thread.Join(3000)))
+                throw new Exception("Cannot close wheel cover fixture");
+        }
+    }
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd;public uint message;public IntPtr wp,lp;public uint time;public POINT point;public uint lPrivate; }
+    delegate IntPtr WindowProc(IntPtr h,uint msg,IntPtr wp,IntPtr lp);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct WNDCLASS {
+        public uint style;
+        public WindowProc proc;
+        public int classExtra,windowExtra;
+        public IntPtr instance,icon,cursor,background;
+        public string menu,name;
+    }
+    [DllImport("kernel32")] static extern uint GetCurrentThreadId();
+    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern ushort RegisterClass(ref WNDCLASS cls);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern bool UnregisterClass(string cls,IntPtr module);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern IntPtr DefWindowProc(IntPtr h,uint msg,IntPtr wp,IntPtr lp);
+    [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr h,uint cmd);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint ex,string cls,string name,uint style,int x,int y,int width,int height,IntPtr parent,IntPtr menu,IntPtr module,IntPtr data);
+    [DllImport("user32")] static extern bool DestroyWindow(IntPtr h);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetMessage(out MSG m,IntPtr h,uint min,uint max);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern IntPtr DispatchMessage(ref MSG m);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern bool PostThreadMessage(uint tid,uint msg,IntPtr wp,IntPtr lp);
     [DllImport("user32")] public static extern int GetWindowRgn(IntPtr h,IntPtr rgn);
     [DllImport("gdi32")] public static extern IntPtr CreateRectRgn(int x1,int y1,int x2,int y2);
     [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr o);

@@ -92,8 +92,10 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
             CheckMenuRadioItem(lab,0,UINT(Effect::Shy),motion.inertia?1:selected->shutter()?0:UINT(effect),MF_BYPOSITION);
             sub(m,lab,L"物理与实验玩法");
         } else {
-            item(m,0,layout==Arrangement::Cube ? L"右拖旋转  ·  中拖移动  ·  滚轮缩放" :
-                                                L"左拖开合与旋转  ·  单击置前",false,false);
+            const auto hint=settings.modifier+(layout==Arrangement::Cube ?
+                L" + 右拖旋转 / 中拖移动 / 滚轮缩放" : L" + 左拖开合与旋转 / 中拖移动 / 滚轮缩放");
+            item(m,0,hint.c_str(),false,false);
+            if (layout==Arrangement::Fan) item(m,0,L"松开组合键，单击任意一面置前",false,false);
         }
         HMENU space=CreatePopupMenu();
         item(space,cubeId,L"窗口魔方",layout==Arrangement::Cube,views.size()>=2);
