@@ -1,4 +1,5 @@
 # Dedicated fixtures only. The hover checks move the pointer without clicking.
+param([switch]$Stage)
 . "$PSScriptRoot\ExplorerProbeBase.ps1"
 function Assert-Case($condition,$message) {
     if (!$condition) { throw "FAIL $message" }
@@ -25,7 +26,8 @@ function Hover-Card($h) {
 }
 $owned=@()
 try {
-    Start-ExSpin
+    $exe=if ($Stage) { "$PWD\build\SpinAny.exe" } else { "$PWD\SpinAny.exe" }
+    Start-ExSpin $exe
     foreach ($i in 0,1) {
         $proc=Start-Process "$PWD\build\fixture.exe" -WindowStyle Hidden -PassThru
         Wait-Ex { $script:h=Find-ExWindow 'SpinAnyFixture' $proc; $h -and [ExProbe]::IsWindowVisible($h) } 'fixture'

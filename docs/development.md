@@ -18,7 +18,7 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 
 | 想改的内容 | 入口 |
 | --- | --- |
-| 全局手势、托盘、停靠和悬停 | [`src/main.cpp`](../src/main.cpp)、[`src/mouse.cpp`](../src/mouse.cpp) |
+| 全局手势、托盘、停靠和悬停 | [`src/main.cpp`](../src/main.cpp)、[`src/mouse.cpp`](../src/mouse.cpp)、[`src/dock_hover.h`](../src/dock_hover.h) |
 | 捕获共享、投影窗口生命周期 | [`src/capture.cpp`](../src/capture.cpp)、[`src/surface.cpp`](../src/surface.cpp) |
 | 原窗口可见性和异常恢复 | [`src/veil.cpp`](../src/veil.cpp) |
 | 渲染、投影命中、应用输入映射 | [`src/render.cpp`](../src/render.cpp)、[`src/plane.h`](../src/plane.h)、[`src/input.h`](../src/input.h) |
@@ -40,7 +40,7 @@ powershell -File .\tests\recovery.ps1
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 
-修改停靠行为时，可运行 `tests/desktop/verify-dock.ps1`。重点检查鼠标停在唤出点仍保持展开、切到相邻卡片后正确切换，以及离开后按延时收起。
+修改停靠行为时，可运行 `tests/desktop/verify-dock.ps1 -Stage` 检查新构建。重点检查鼠标停在唤出点仍保持展开、切到相邻卡片后正确切换，以及离开后按延时收起。
 
 ## 标签构建
 

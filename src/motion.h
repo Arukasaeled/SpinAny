@@ -30,7 +30,7 @@ class Motion {
     Placement from_{},native_{};
     Bounds monitor_{};
     double progress_{},flipFrom_{},foldFrom_{},flipTime_=1,foldTime_=1;
-    void shutter(double dt,bool over);
+    void shutter(double dt,bool over,bool inhibit);
     std::unique_ptr<Cloth> cloth_;
 
     Plane flat() const;

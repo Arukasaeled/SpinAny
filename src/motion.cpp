@@ -202,8 +202,9 @@ void Motion::dockAt(Bounds work,int edge) {
     returnCard(false);
 }
 
-void Motion::shutter(double dt,bool over) {
+void Motion::shutter(double dt,bool over,bool inhibit) {
     if (!over && dock_==Dock::Docked) blocked_=false;
+    over=over && !inhibit;
     const double hover=settings.hoverMs*.001;
     if (dock_==Dock::Docked && over && !blocked_) {
         // The prior polling interval was spent outside or partly outside.
@@ -347,7 +348,7 @@ bool Motion::tick(double seconds,Bounds work,Point cursor,bool over,bool chord) 
         holdPin();
     }
     if (effect_==Effect::Shutter) {
-        shutter(dt,over && !chord);
+        shutter(dt,over,chord);
     } else if (effect_==Effect::Sun && !chord) {
         const double dx=(cursor.x-c.x)/std::max(320.,size.x*place.pose.scale);
         const double dy=(cursor.y-c.y)/std::max(240.,size.y*place.pose.scale);

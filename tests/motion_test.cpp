@@ -1,4 +1,5 @@
 #include "../src/motion.h"
+#include "../src/dock_hover.h"
 #include <cstdio>
 
 using namespace spin;
@@ -176,6 +177,57 @@ void watchers() {
     }
 }
 
+void dockHover() {
+    DockHover hover;
+    auto a=panel(), b=panel();
+    a.select(Effect::Shutter,work);
+    b.select(Effect::Shutter,work);
+    CHECK(settle(a) && settle(b));
+    constexpr int x=-1190,y=440;
+    const auto tick=[&](Motion& card,bool hit,bool held=false) {
+        card.tick(dt,work,{},hit,!hover.mayPreview(held));
+    };
+
+    for (int i=0;i<40;++i) tick(a,true,true);
+    CHECK(a.dock()==Dock::Docked); // A drag can rest over the card without opening it.
+    tick(a,true);
+    CHECK(a.dock()==Dock::Peeking);
+    tick(a,true,true);
+    CHECK(a.dock()==Dock::Returning);
+    CHECK(settle(a));
+
+    for (int i=0;i<20 && a.dock()!=Dock::Expanding;++i) tick(a,true);
+    CHECK(a.dock()==Dock::Expanding);
+    hover.revealFrom(x,y);
+    hover.sample(x+3,y-3);
+    CHECK(hover.onTrigger() && hover.mayRevealNative(false,false) && !hover.mayRevealNative(true,true));
+    CHECK(!hover.shouldCollapse(5000,300,false));
+    for (int i=0;i<30;++i) tick(b,true);
+    CHECK(b.dock()==Dock::Docked); // The opening card exposes a second card underneath.
+
+    hover.sample(x+4,y); // The pointer leaves during the opening animation.
+    CHECK(!hover.onTrigger() && !hover.mayRevealNative(false,false));
+    CHECK(hover.mayRevealNative(true,false)); // Moving onto the opening view is allowed.
+    hover.sample(x,y);
+    CHECK(!hover.onTrigger()); // Returning to the point cannot rearm the original trigger.
+    CHECK(!hover.shouldCollapse(5100,300,false));
+    CHECK(!hover.shouldCollapse(5399,300,true)); // Re-entry or a held button cancels this timer.
+    CHECK(!hover.shouldCollapse(5400,300,false));
+    CHECK(!hover.shouldCollapse(5699,300,false));
+    CHECK(hover.shouldCollapse(5700,300,false));
+
+    a.returnCard();
+    CHECK(settle(a,{},true));
+    hover.revealFrom(x,y);
+    tick(a,true);
+    hover.sample(x+4,y);
+    tick(a,true);
+    CHECK(a.dock()==Dock::Docked); // Suppression cannot rearm a card still under the pointer.
+    tick(a,false);
+    tick(a,true);
+    CHECK(a.dock()==Dock::Peeking);
+}
+
 bool settleStack(std::initializer_list<Motion*> stack) {
     for (int i=0; i<600; ++i) {
         for (auto* m : stack) m->tick(dt,work,{},false,false);
@@ -248,6 +300,7 @@ int main() {
     rotation();
     softSurfaces();
     watchers();
+    dockHover();
     gravity();
     if (!failures) std::puts("Motion, edge hover, gravity, collision and sleep tests passed.");
     return failures ? 1 : 0;

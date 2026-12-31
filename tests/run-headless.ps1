@@ -7,7 +7,7 @@ if (Needs-Build 'build\plane_test.exe' @('tests\plane_test.cpp','src\plane.h','s
 & .\build\plane_test.exe
 if ($LASTEXITCODE) { throw 'Plane tests failed.' }
 
-if (Needs-Build 'build\motion_test.exe' @('tests\motion_test.cpp','build\motion.obj')) {
+if (Needs-Build 'build\motion_test.exe' @('tests\motion_test.cpp','src\dock_hover.h','build\motion.obj')) {
     Invoke-Compiler tests\motion_test.cpp /Fobuild\motion_test.obj /Febuild\motion_test.exe /link build\motion.obj
 }
 & .\build\motion_test.exe

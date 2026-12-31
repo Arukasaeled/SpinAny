@@ -3,6 +3,7 @@
 #include "hint.h"
 #include "mouse.h"
 #include "help.h"
+#include "dock_hover.h"
 #include <windowsx.h>
 #include <shellapi.h>
 #include <roapi.h>
@@ -32,10 +33,9 @@ Hint hint;
 HWND activeExpandedHwnd;
 struct {
     HWND view{};
-    std::optional<POINT> trigger;
+    DockHover hover;
     HWND foregroundRoot{};
 } expansion;
-ULONGLONG leaveSince;
 std::vector<HWND> recent;
 constexpr UINT foregroundEvent=WM_APP+19, lostWindow=WM_APP+20;
 void syncCards();
@@ -258,7 +258,6 @@ void collapseActive() {
     expansion={};
     HWND source=activeExpandedHwnd;
     activeExpandedHwnd=nullptr;
-    leaveSince=0;
     if (auto* v=bySource(source)) {
         v->collapse();
         HRESULT hr=v->native(false);
@@ -327,59 +326,79 @@ void update() {
     }
     POINT p{};
     const bool hasCursor=GetCursorPos(&p)!=FALSE;
-    // A reveal can move the card away from the pointer. Keep it open until
-    // the pointer leaves the trigger point, with room for a few pixels of jitter.
-    constexpr LONG triggerSlop=3;
-    if (const auto& trigger=expansion.trigger; hasCursor && trigger &&
-        (std::abs(p.x-trigger->x)>triggerSlop || std::abs(p.y-trigger->y)>triggerSlop))
-        expansion.trigger.reset();
+    if (hasCursor) expansion.hover.sample(p.x,p.y);
+    const auto buttonsDown=[] {
+        return GetAsyncKeyState(VK_LBUTTON)<0 || GetAsyncKeyState(VK_RBUTTON)<0 ||
+            GetAsyncKeyState(VK_MBUTTON)<0 || GetAsyncKeyState(VK_XBUTTON1)<0 || GetAsyncKeyState(VK_XBUTTON2)<0;
+    };
+    std::optional<bool> sampledButtons;
+    const auto held=[&] {
+        if (!sampledButtons) sampledButtons=buttonsDown();
+        return *sampledButtons;
+    };
     bool chord=modifierHeld();
     if (auto* v=find(drag.view); v && !v->grouped() && drag.moved && drag.action!=Gesture::Move) {
         if (chord) hint.angle(*v,drag.action);
         else hint.release();
     }
     hint.fade();
-    HWND over=nullptr;
+    HWND hitWindow=nullptr;
+    bool queriedHit=false;
+    const auto hit=[&] {
+        if (hasCursor && !queriedHit) {
+            queriedHit=true;
+            hitWindow=GetAncestor(WindowFromPoint(p),GA_ROOT);
+        }
+        return hitWindow;
+    };
     bool gravity=false;
     HWND take=nullptr,ready=nullptr;
     if (activeExpandedHwnd) {
-        over=GetAncestor(WindowFromPoint(p),GA_ROOT);
-        bool held=GetAsyncKeyState(VK_LBUTTON)<0 || GetAsyncKeyState(VK_RBUTTON)<0 ||
-                  GetAsyncKeyState(VK_MBUTTON)<0;
-        if (expansion.trigger || held ||
-            GetAncestor(over,GA_ROOTOWNER)==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER))
-            leaveSince=0;
-        else if (!leaveSince) leaveSince=GetTickCount64();
-        else if (GetTickCount64()-leaveSince>=ULONGLONG(settings.collapseMs)) collapseActive();
+        const bool engaged=!hasCursor || held() ||
+            GetAncestor(hit(),GA_ROOTOWNER)==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER);
+        if (expansion.hover.shouldCollapse(GetTickCount64(),settings.collapseMs,engaged)) {
+            collapseActive();
+            queriedHit=false;
+        }
     }
     for (auto& v:views) {
         if (!v->ready() || v->peeking()) continue;
-        if (v->shutter() && !over) over=GetAncestor(WindowFromPoint(p),GA_ROOT);
-        const auto before=v->motion().dock();
-        const bool hover=v->overlay()==over && !drag.view && !nativeView;
-        // Revealing a card can expose a second card under the stationary pointer.
-        if (hover && v->shutter() && before==Dock::Docked &&
-            expansion.trigger && expansion.view!=v->overlay()) continue;
-        const bool keepExpanded=expansion.trigger && expansion.view==v->overlay() && before==Dock::Expanded;
-        v->tick(dt,p,hover || keepExpanded,chord && !keepExpanded);
         if (v->shutter()) {
+            const auto before=v->motion().dock();
+            const bool keepExpanded=expansion.view==v->overlay() && before==Dock::Expanded &&
+                (expansion.hover.onTrigger() || held() || !hasCursor);
+            bool over=hit()==v->overlay() && !drag.view && !nativeView;
+            bool inhibit=chord && !keepExpanded;
+            if (before==Dock::Docked || before==Dock::Peeking) {
+                // Remember the real hit while hover is suppressed, so a recently
+                // closed card is rearmed only after the pointer actually leaves it.
+                over=!hasCursor || hit()==v->overlay();
+                inhibit|=!hasCursor || drag.view || nativeView || !expansion.hover.mayPreview(held());
+            }
+            v->tick(dt,p,over || keepExpanded,inhibit);
             const auto phase=v->motion().dock();
             if (phase==Dock::Expanding && before!=phase) take=v->overlay();
             if (phase==Dock::Expanded && v->nativeDock() && expansion.view==v->overlay()) ready=v->overlay();
             if (phase==Dock::Returning && expansion.view==v->overlay()) expansion={};
-        }
+        } else v->tick(dt,p,false,chord);
         if (v->motion().effect()==Effect::Gravity) gravity=true;
     }
     if (take) {
         collapseActive();
-        expansion={take,p};
+        expansion.view=take;
+        expansion.hover.revealFrom(p.x,p.y);
         ready=nullptr;
         syncCards();
     }
     if (gravity) for (size_t i=0;i<views.size();++i)
         for (size_t j=i+1;j<views.size();++j) views[i]->collide(*views[j]);
     showPending();
-    if (auto* v=find(ready); v && !v->dirty() && !nativeView && !drag.view && expansion.view==ready) {
+    if (auto* v=find(ready); v && !v->dirty() && !nativeView && !drag.view && expansion.view==ready &&
+        GetCursorPos(&p)) {
+        // Updating the projection may move its HWND. Recheck against its current
+        // shape and cursor position before activating the original window.
+        expansion.hover.sample(p.x,p.y);
+        if (!expansion.hover.mayRevealNative(GetAncestor(WindowFromPoint(p),GA_ROOT)==ready,buttonsDown())) return;
         auto source=v->source();
         if (FAILED(v->native(true))) { release(source); return; }
         if (GetForegroundWindow()!=source && !(GetWindowLongW(source,GWL_EXSTYLE)&WS_EX_TOPMOST))
@@ -389,7 +408,6 @@ void update() {
         // activation. Only a later change to another app should close the reveal.
         expansion.foregroundRoot=GetAncestor(GetForegroundWindow(),GA_ROOTOWNER);
         current=ready;
-        leaveSince=0;
         syncCards();
         schedule();
     }
