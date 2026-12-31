@@ -18,7 +18,7 @@ namespace {
 constexpr wchar_t controlClass[]=L"SpinAny.Controller";
 constexpr UINT trayEvent=WM_APP+4, openMenu=WM_APP+5;
 constexpr UINT trayIconId=1;
-constexpr UINT checkTimer=1,drawTimer=2;
+constexpr UINT checkTimer=1,drawTimer=2,trayTimer=3;
 HWND controller,spare,current,hovering,nativeView,waitingMenu;
 UINT explorerRestart,clockInterval;
 HANDLE drawClock;
@@ -32,6 +32,7 @@ std::vector<HWND> temporary;
 Layout layout;
 bool menuOpen,quitting,paused;
 bool trayVersion4;
+TrayRetry trayRetry;
 enum class MenuOrigin { View, Guide, Tray };
 Hint hint;
 HWND activeExpandedHwnd;
@@ -71,7 +72,6 @@ bool addTray() {
     icon.uCallbackMessage=trayEvent;
     icon.hIcon=appIcon;
     wcsncpy_s(icon.szTip,(L"SpinAny  ·  "+settings.modifier+L" 轻点右键打开菜单  ·  单击查看指南").c_str(),_TRUNCATE);
-    trayVersion4=false;
     if (!Shell_NotifyIconW(NIM_ADD,&icon)) return false;
     icon.uVersion=NOTIFYICON_VERSION_4;
     trayVersion4=Shell_NotifyIconW(NIM_SETVERSION,&icon)!=FALSE;
@@ -819,7 +819,13 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
 }
 
 LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
-    if (msg==explorerRestart && controller) { addTray(); return 0; }
+    if (explorerRestart && msg==explorerRestart && controller && !quitting) {
+        // Explorer can announce the new taskbar before it accepts icons.
+        trayRetry.restart(addTray());
+        if (trayRetry.pending()) SetTimer(hwnd,trayTimer,TrayRetry::interval,nullptr);
+        else KillTimer(hwnd,trayTimer);
+        return 0;
+    }
     POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
     switch (msg) {
     case foregroundEvent: foreground(); return 0;
@@ -855,6 +861,10 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_TIMER:
         if (wp==drawTimer && clockInterval) update();
         if (wp==checkTimer) inspect();
+        if (wp==trayTimer && !quitting && trayRetry.pending()) {
+            trayRetry.completeAttempt(addTray());
+            if (!trayRetry.pending()) KillTimer(hwnd,trayTimer);
+        }
         return 0;
     case trayEvent:
         switch (trayAction(trayVersion4,trayIconId,wp,lp)) {

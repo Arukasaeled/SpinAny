@@ -5,6 +5,19 @@
 namespace spin {
 enum class TrayAction { None, Guide, Menu };
 
+class TrayRetry {
+    static constexpr unsigned attempts=10;
+    unsigned left_{};
+public:
+    static constexpr UINT interval=1000;
+    void restart(bool added) { left_=added?0:attempts; }
+    bool pending() const { return left_!=0; }
+    void completeAttempt(bool added) {
+        if (added) left_=0;
+        else if (left_) --left_;
+    }
+};
+
 inline TrayAction trayAction(bool version4, UINT iconId, WPARAM wp, LPARAM lp) {
     if (version4) {
         if (HIWORD(lp)!=iconId) return TrayAction::None;

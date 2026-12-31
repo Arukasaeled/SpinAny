@@ -1,4 +1,5 @@
 #include "tray.h"
+#include <cassert>
 #include <cstdio>
 
 using namespace spin;
@@ -18,5 +19,23 @@ int main() {
         std::puts("Tray notification decoding failed.");
         return 1;
     }
-    std::puts("Tray notifications passed.");
+    TrayRetry retry;
+    assert(!retry.pending());
+    retry.restart(true);
+    assert(!retry.pending());
+    retry.restart(false);
+    assert(retry.pending());
+    retry.completeAttempt(false);
+    assert(retry.pending());
+    retry.completeAttempt(true);
+    assert(!retry.pending());
+    retry.restart(false);
+    for (unsigned i=0;i<10;++i) {
+        assert(retry.pending());
+        retry.completeAttempt(false);
+    }
+    assert(!retry.pending());
+    retry.restart(false);
+    assert(retry.pending());
+    std::puts("Tray notification decoding and registration retry passed.");
 }
