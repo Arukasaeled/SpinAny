@@ -37,6 +37,29 @@ bool verify(HWND owner) {
     spin::showHelp(owner,nullptr,false);
     const HWND guide=GetWindow(owner,GW_ENABLEDPOPUP);
     CHECK(guide && guide!=owner && IsWindowVisible(guide) && !GetFocus());
+    MONITORINFO monitor{sizeof monitor};
+    CHECK(GetMonitorInfoW(MonitorFromWindow(guide,MONITOR_DEFAULTTONEAREST),&monitor));
+    const auto& work=monitor.rcWork;
+    const auto fits=[&] {
+        RECT frame{},client{};
+        CHECK(GetWindowRect(guide,&frame) && GetClientRect(guide,&client));
+        CHECK(frame.left>=work.left && frame.top>=work.top && frame.right<=work.right && frame.bottom<=work.bottom);
+        MapWindowPoints(guide,nullptr,reinterpret_cast<POINT*>(&client),2);
+        for (int id:{menu,restore,exit}) {
+            RECT button{};
+            CHECK(GetWindowRect(GetDlgItem(guide,id),&button));
+            CHECK(button.right>button.left && button.bottom>button.top);
+            CHECK(button.left>=client.left && button.top>=client.top && button.right<=client.right && button.bottom<=client.bottom);
+        }
+        return true;
+    };
+    CHECK(fits());
+    // Simulate Windows suggesting a larger rectangle when the guide crosses
+    // to a high-DPI monitor near the bottom of its work area.
+    RECT suggested{work.left,work.top+(work.bottom-work.top)/2,
+                   work.right,work.bottom+(work.bottom-work.top)/4};
+    SendMessageW(guide,WM_DPICHANGED,MAKELONG(192,192),reinterpret_cast<LPARAM>(&suggested));
+    CHECK(fits());
     SetActiveWindow(guide);
     const auto hasFocus=[guide](UINT id) { return GetFocus()==GetDlgItem(guide,id); };
     const auto pressEnter=[](UINT expected) {
@@ -69,6 +92,7 @@ bool run() {
 }
 
 int main() {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     wchar_t name[64]{};
     swprintf_s(name,L"%ls.%lu",testClass,GetCurrentProcessId());
     HDESK desktop{};
@@ -82,6 +106,6 @@ int main() {
     });
     driver.join();
     if (desktop) CloseDesktop(desktop);
-    if (passed) std::puts("Guide initial Enter, Tab, reverse Tab and Escape passed on a private desktop.");
+    if (passed) std::puts("Guide DPI bounds, initial Enter, Tab, reverse Tab and Escape passed on a private desktop.");
     return passed ? 0 : 1;
 }

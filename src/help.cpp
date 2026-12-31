@@ -11,6 +11,23 @@ constexpr DWORD exStyle = WS_EX_DLGMODALFRAME;
 HWND help{};
 HFONT body{};
 
+void placeGuide(HWND window,UINT dpi,const RECT& work,const RECT* suggested=nullptr) {
+    RECT frame{};
+    AdjustWindowRectExForDpi(&frame,style,FALSE,exStyle,dpi);
+    const int borderX=frame.right-frame.left,borderY=frame.bottom-frame.top;
+    const int availableW=work.right-work.left-borderX,availableH=work.bottom-work.top-borderY;
+    constexpr int margin=10;
+    const int gap=(std::min)(availableW,availableH)>2*margin ? margin : 0;
+    const int clientW=(std::max)(1,(std::min)({MulDiv(width,dpi,96),availableW-2*gap,
+                                             (availableH-2*gap)*width/height}));
+    const int w=clientW+borderX,h=MulDiv(height,clientW,width)+borderY;
+    const LONG left=work.left+gap,top=work.top+gap;
+    const LONG right=(std::max)(left,work.right-w-gap),bottom=(std::max)(top,work.bottom-h-gap);
+    const LONG x=suggested ? std::clamp(suggested->left,left,right) : right;
+    const LONG y=suggested ? std::clamp(suggested->top,top,bottom) : bottom;
+    SetWindowPos(window,nullptr,x,y,w,h,SWP_NOACTIVATE|SWP_NOZORDER);
+}
+
 bool highContrast() {
     HIGHCONTRASTW hc{sizeof hc};
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof hc,&hc,0) && (hc.dwFlags&HCF_HIGHCONTRASTON);
@@ -139,8 +156,11 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
     }
     case WM_DPICHANGED: {
         const auto& box = *reinterpret_cast<const RECT*>(lp);
-        SetWindowPos(hwnd, nullptr, box.left, box.top, box.right-box.left, box.bottom-box.top,
-                     SWP_NOACTIVATE | SWP_NOZORDER);
+        MONITORINFO monitor{sizeof monitor};
+        if (GetMonitorInfoW(MonitorFromRect(&box,MONITOR_DEFAULTTONEAREST),&monitor))
+            placeGuide(hwnd,LOWORD(wp),monitor.rcWork,&box);
+        else SetWindowPos(hwnd,nullptr,box.left,box.top,box.right-box.left,box.bottom-box.top,
+                          SWP_NOACTIVATE|SWP_NOZORDER);
         return 0;
     }
     case WM_COMMAND:
@@ -181,20 +201,13 @@ void showHelp(HWND owner, HICON icon, bool activate) {
         GetCursorPos(&cursor);
         MONITORINFO monitor{};
         monitor.cbSize = sizeof(monitor);
-        GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY), &monitor);
+        const bool found=GetMonitorInfoW(MonitorFromPoint(cursor,MONITOR_DEFAULTTOPRIMARY),&monitor)!=FALSE;
         const auto& work = monitor.rcWork;
         help = CreateWindowExW(exStyle, className, L"SpinAny  ·  操作指南", style, work.left, work.top,
                                width, height, owner, nullptr, wc.hInstance, nullptr);
         if (!help) return;
         SendMessageW(help,WM_SETTINGCHANGE,0,0);
-        const auto dpi = GetDpiForWindow(help);
-        RECT frame{};
-        AdjustWindowRectExForDpi(&frame, style, FALSE, exStyle, dpi);
-        const int borderX = frame.right - frame.left, borderY = frame.bottom - frame.top;
-        const int clientW = (std::min)({MulDiv(width, dpi, 96), int(work.right-work.left)-borderX-20,
-                                       MulDiv(work.bottom-work.top-borderY-20, width, height)});
-        const int w = clientW + borderX, h = MulDiv(height, clientW, width) + borderY;
-        SetWindowPos(help, nullptr, work.right-w-10, work.bottom-h-10, w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+        if (found) placeGuide(help,GetDpiForWindow(help),work);
     }
     ShowWindow(help, activate ? SW_SHOW : SW_SHOWNOACTIVATE);
     if (activate) SetForegroundWindow(help);
