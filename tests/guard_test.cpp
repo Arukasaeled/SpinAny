@@ -1,4 +1,4 @@
-// Only touches our own three unshown windows. No capture, hooks or WebView2.
+// Only touches our own unshown windows. No capture, hooks or WebView2.
 #include "veil.h"
 #include <tlhelp32.h>
 #include <cstdio>
@@ -39,7 +39,47 @@ bool layers(HWND w, DWORD expected, BYTE opacity = alpha) {
 
 HWND first{}, second{};
 bool secondVisible{};
+constexpr UINT freeze = WM_APP + 1;
+struct FrozenWindow {
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE resume = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE thread{};
+    HWND window{};
+
+    static DWORD WINAPI create(void* context) {
+        auto& self = *static_cast<FrozenWindow*>(context);
+        self.window = CreateWindowExW(WS_EX_TOOLWINDOW, type, nullptr, WS_POPUP, 0, 0, 32, 32,
+            nullptr, nullptr, GetModuleHandleW(nullptr), &self);
+        SetEvent(self.ready);
+        MSG message{};
+        while (self.window && GetMessageW(&message, nullptr, 0, 0) > 0)
+            DispatchMessageW(&message);
+        return 0;
+    }
+    ~FrozenWindow() {
+        if (resume) SetEvent(resume);
+        if (thread) {
+            if (WaitForSingleObject(ready, 4000) != WAIT_OBJECT_0) ExitProcess(2);
+            if (window) PostMessageW(window, WM_CLOSE, 0, 0);
+            if (WaitForSingleObject(thread, 4000) != WAIT_OBJECT_0) ExitProcess(2);
+            CloseHandle(thread);
+        }
+        if (ready) CloseHandle(ready);
+        if (resume) CloseHandle(resume);
+    }
+};
 LRESULT CALLBACK testWindow(HWND w, UINT msg, WPARAM keyId, LPARAM data) {
+    if (msg == WM_NCCREATE)
+        SetWindowLongPtrW(w, GWLP_USERDATA,
+            reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(data)->lpCreateParams));
+    if (const auto fixture = reinterpret_cast<FrozenWindow*>(GetWindowLongPtrW(w, GWLP_USERDATA))) {
+        if (msg == freeze) {
+            SetEvent(fixture->ready);
+            WaitForSingleObject(fixture->resume, 3500);
+            return 0;
+        }
+        if (msg == WM_DESTROY) PostQuitMessage(0);
+    }
     if (msg == WM_STYLECHANGING && w == first && int(keyId) == GWL_EXSTYLE &&
         !(reinterpret_cast<STYLESTRUCT*>(data)->styleNew & WS_EX_LAYERED))
         secondVisible = layers(second, LWA_ALPHA | LWA_COLORKEY);
@@ -50,6 +90,37 @@ void pump() {
     MSG m{};
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
     MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
+}
+
+bool frozenRecovery(HWND other, HWND fresh) {
+    FrozenWindow app;
+    CHECK(app.ready && app.resume);
+    app.thread = CreateThread(nullptr, 0, FrozenWindow::create, &app, 0, nullptr);
+    CHECK(app.thread && WaitForSingleObject(app.ready, 4000) == WAIT_OBJECT_0 && app.window);
+    Veil stalled, responsive;
+    CHECK(stalled.hide(app.window) && (!other || responsive.hide(other)));
+    CHECK(ResetEvent(app.ready) && PostMessageW(app.window, freeze, 0, 0));
+    CHECK(WaitForSingleObject(app.ready, 4000) == WAIT_OBJECT_0);
+    const auto start = GetTickCount64();
+    stalled.restore();
+    CHECK(GetTickCount64() - start < 1200);
+    CHECK(layers(app.window, LWA_ALPHA, 255));
+    CHECK(GetPropW(app.window, marker)); // The helper still owns style cleanup.
+    // The helper must also acknowledge a new source while this one is frozen.
+    Veil added;
+    CHECK(added.hide(fresh));
+    added.restore();
+    CHECK(SetEvent(app.resume));
+    const auto until = GetTickCount64() + 4000;
+    while (GetTickCount64() < until && GetPropW(app.window, marker)) pump();
+    CHECK(!GetPropW(app.window, marker) && !GetPropW(app.window, L"SpinAny.Original"));
+    CHECK(layers(app.window, 0) && !(GetWindowLongW(app.window, GWL_EXSTYLE) & WS_EX_TRANSPARENT));
+    if (other) {
+        CHECK(responsive.intact());
+        responsive.restore();
+        CHECK(!GetPropW(other, marker) && layers(other, LWA_ALPHA | LWA_COLORKEY));
+    }
+    return true;
 }
 
 bool recovery(HWND a, HWND b, HWND c) {
@@ -139,10 +210,12 @@ bool run() {
     CHECK(layers(a,0) && layers(b,LWA_ALPHA | LWA_COLORKEY));
     one.restore();
     two.restore();
+    CHECK(frozenRecovery(b, a));
+    CHECK(frozenRecovery(nullptr, a));
     DestroyWindow(a);
     DestroyWindow(b);
     DestroyWindow(c);
-    std::puts("Shared guard, native peek, layered windows and multi-window crash recovery passed.");
+    std::puts("Shared guard, native peek, layered windows, crash recovery and suspended message loop passed.");
     return true;
 }
 } // namespace

@@ -7,11 +7,7 @@ if (Needs-Build 'build\input_test.exe' @('tests\input_test.cpp','src\input.h','t
 & .\build\input_test.exe
 if ($LASTEXITCODE) { throw 'Window input tests failed.' }
 
-if (Needs-Build 'build\guard_test.exe' @('tests\guard_test.cpp','build\veil.obj')) {
-    Invoke-Compiler tests\guard_test.cpp /Fobuild\guard_test.obj /Febuild\guard_test.exe /link build\veil.obj user32.lib
-}
-& .\build\guard_test.exe
-if ($LASTEXITCODE) { throw 'Recovery tests failed.' }
+& "$PSScriptRoot\recovery.ps1"
 
 if (Needs-Build 'build\filter_test.exe' @('tests\filter_test.cpp','build\render.obj')) {
     Invoke-Compiler tests\filter_test.cpp /Fobuild\filter_test.obj /Febuild\filter_test.exe /link build\render.obj @libs

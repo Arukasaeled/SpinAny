@@ -41,6 +41,10 @@ jobs:
           }
       - name: Run geometry and motion tests
         run: .\tests\run-headless.ps1
+      - name: Run configuration and recovery tests
+        run: |
+          .\tests\config.ps1
+          .\tests\recovery.ps1
       - name: Upload tagged build
         if: github.ref_type == 'tag'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

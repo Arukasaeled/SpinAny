@@ -17,6 +17,10 @@ static void forget(HWND window) {
     RemovePropW(window,savedToken);
 }
 static constexpr DWORD mask = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+static bool responds(HWND window) {
+    return SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_BLOCK | SMTO_ABORTIFHUNG,
+                               150, nullptr) != 0;
+}
 
 // Mark a native peek on the HWND itself. If the controller dies during a
 // peek, the helper must leave any new application-owned alpha/style intact.
@@ -56,11 +60,17 @@ bool Veil::Original::reveal(bool release) const {
         forget(window);
         return RemovePropW(window,marker)!=nullptr;
     }
-    const DWORD style = GetWindowLongW(window, GWL_EXSTYLE);
+    DWORD style = GetWindowLongW(window, GWL_EXSTYLE);
     if ((style & WS_EX_LAYERED) && !restoreOpacity() && !(added & WS_EX_LAYERED)) return false;
     if (style & added) {
-        SetLastError(0);
-        if (!SetWindowLongW(window, GWL_EXSTYLE, style & ~added) && GetLastError()) return false;
+        // SetWindowLong sends synchronous style notifications on the app's
+        // thread. Leave the guard armed if that thread has stopped pumping.
+        if (!responds(window) || token() != cookie) return false;
+        style = GetWindowLongW(window, GWL_EXSTYLE);
+        if (style & added) {
+            SetLastError(0);
+            if (!SetWindowLongW(window, GWL_EXSTYLE, style & ~added) && GetLastError()) return false;
+        }
     }
     RedrawWindow(window, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
     if (token() != cookie) return false;
@@ -80,7 +90,7 @@ struct Veil::Guard {
     };
     HANDLE process{}, writer{}, ready{};
     unsigned users{};
-    bool failed{};
+    bool failed{}, deferred{};
 
     bool start();
     bool alive() const {
@@ -90,7 +100,9 @@ struct Veil::Guard {
         if (writer) CloseHandle(writer);
         if (ready) CloseHandle(ready);
         if (process) {
-            WaitForSingleObject(process, 1000);
+            // Deferred recovery may outlive the controller. EOF hands over
+            // the remaining records without holding up the exit command.
+            if (!deferred) WaitForSingleObject(process, 1000);
             CloseHandle(process);
         }
         *this = {};
@@ -114,6 +126,7 @@ struct Veil::Guard {
         return false;
     }
     void release(const Original& saved) {
+        deferred |= saved.token() != nullptr;
         if (!--users) stop();
         else if (!send(saved, true)) failed = true;
     }
@@ -124,20 +137,49 @@ int guardMain(const wchar_t* args) {
     HANDLE reader = nullptr, ready = nullptr;
     if (swscanf_s(args, L"--guard %p %p", &reader, &ready) != 2 ||
         GetFileType(reader) != FILE_TYPE_PIPE) return 1;
-    std::vector<Veil::Original> active;
+    struct Entry {
+        Veil::Original saved;
+        bool released{};
+    };
+    std::vector<Entry> active;
+    size_t pending{};
     Veil::Guard::Change change{};
-    DWORD count{};
-    while (ReadFile(reader, &change, sizeof change, &count, nullptr) && count == sizeof change) {
+    auto retry = [](const Entry& entry) {
+        return entry.released && (!entry.saved.token() || entry.saved.reveal(true));
+    };
+    constexpr DWORD retryDelay = 750;
+    auto nextRetry = GetTickCount64();
+    for (;;) {
+        // While any released target is stalled, keep serving the pipe and
+        // periodically retry cleanup as soon as that target pumps again.
+        DWORD count{};
+        if (pending) {
+            if (!PeekNamedPipe(reader, nullptr, 0, nullptr, &count, nullptr)) break;
+            if (!count) {
+                if (GetTickCount64() >= nextRetry) {
+                    pending -= std::erase_if(active, retry);
+                    nextRetry = GetTickCount64() + retryDelay;
+                } else Sleep(25);
+                continue;
+            }
+        }
+        if (!ReadFile(reader, &change, sizeof change, &count, nullptr) || count != sizeof change) break;
         const auto& saved = change.saved;
         if (!saved.window || !saved.cookie || (saved.added & ~mask)) break;
         if (change.remove) {
-            std::erase_if(active, [&](const Veil::Original& old) {
-                if (old.window != saved.window || old.cookie != saved.cookie) return false;
-                // Normally the marker is already gone. Retry a failed restore.
-                return !old.token() || old.reveal(true);
-            });
+            for (auto it = active.begin(); it != active.end(); ++it) {
+                if (it->saved.window != saved.window || it->saved.cookie != saved.cookie) continue;
+                if (!it->released) {
+                    if (!it->saved.token()) active.erase(it);
+                    else {
+                        it->released = true;
+                        ++pending;
+                    }
+                }
+                break;
+            }
         } else {
-            try { active.push_back(saved); } catch (...) { break; }
+            try { active.push_back({saved}); } catch (...) { break; }
             if (!SetEvent(ready)) break;
         }
     }
@@ -145,9 +187,14 @@ int guardMain(const wchar_t* args) {
     CloseHandle(reader);
     // EOF on crash or final release. Restore opacity across *all* applications
     // before any synchronous WM_STYLECHANGING can block on a single one.
-    for (const auto& saved : active)
+    for (auto& [saved, released] : active) {
         if (saved.token() == saved.cookie) saved.restoreOpacity();
-    for (const auto& saved : active) saved.reveal(true);
+        released = true;
+    }
+    while (!active.empty()) {
+        std::erase_if(active, retry);
+        if (!active.empty()) Sleep(retryDelay);
+    }
     return 0;
 }
 
@@ -251,7 +298,7 @@ bool Veil::unpeek() {
     const HWND window = original_.window;
     // Changing extended styles sends synchronous messages. Check before
     // initial concealment and again after any period of native interaction.
-    if (!SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_BLOCK | SMTO_ABORTIFHUNG, 150, nullptr) ||
+    if (!responds(window) ||
         !intact() || !SetPropW(window, marker, original_.cookie)) return false;
     peeking_ = false;
     if (original_.added)
