@@ -258,6 +258,38 @@ void dockHover() {
     CHECK(a.dock()==Dock::Peeking);
 }
 
+void dockWorkArea() {
+    for (int edge=0;edge<4;++edge) {
+        auto card=panel();
+        card.select(Effect::Shutter,work);
+        card.dockAt(work,edge);
+        CHECK(settle(card) && card.dock()==Dock::Docked);
+
+        // Move the taskbar to the edge where the card is already docked.
+        auto changed=work;
+        if (edge==0) changed.left+=80;
+        if (edge==1) changed.right-=80;
+        if (edge==2) changed.top+=80;
+        if (edge==3) changed.bottom-=80;
+        const auto atNewEdge=[&] {
+            const auto b=card.plane().bounds();
+            return (edge==0 && b.left==changed.left) || (edge==1 && b.right==changed.right) ||
+                   (edge==2 && b.top==changed.top) || (edge==3 && b.bottom==changed.bottom);
+        };
+        card.tick(dt,changed,{},true,false); // The hit still describes the old rectangle.
+        CHECK(card.dock()==Dock::Docked && atNewEdge());
+        for (int i=0;i<35;++i) card.tick(dt,changed,{},true,false);
+        CHECK(card.dock()==Dock::Expanded && atNewEdge());
+
+        // Preserve the open window; use the updated edge on its next return.
+        const auto open=card.place.center;
+        card.tick(dt,work,{},true,false);
+        CHECK(card.dock()==Dock::Expanded && near(open,card.place.center));
+        card.returnCard();
+        CHECK(settle(card) && card.dock()==Dock::Docked && !atNewEdge());
+    }
+}
+
 bool settleStack(std::initializer_list<Motion*> stack) {
     for (int i=0; i<600; ++i) {
         for (auto* m : stack) m->tick(dt,work,{},false,false);
@@ -332,6 +364,7 @@ int main() {
     softSurfaces();
     watchers();
     dockHover();
+    dockWorkArea();
     gravity();
     if (!failures) std::puts("Motion, edge hover, gravity, collision and sleep tests passed.");
     return failures ? 1 : 0;

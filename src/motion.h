@@ -30,7 +30,7 @@ class Motion {
     Placement from_{},native_{};
     Bounds monitor_{};
     double progress_{},flipFrom_{},foldFrom_{},flipTime_=1,foldTime_=1;
-    void shutter(double dt,bool over,bool inhibit);
+    void shutter(double dt,Bounds work,bool over,bool inhibit);
     std::unique_ptr<Cloth> cloth_;
 
     Plane flat() const;
@@ -52,6 +52,8 @@ public:
     double depth() const { return effect_==Effect::Shutter && dock_!=Dock::Expanded ? .35 : 0; }
     int edge() const { return edge_; }
     Dock dock() const { return dock_; }
+    Point dockMonitorPoint() const { return {(monitor_.left+double(monitor_.right))*.5,
+                                             (monitor_.top+double(monitor_.bottom))*.5}; }
     void returnCard(bool block=true);
     void dockAt(Bounds work,int edge);
     void nativeTarget(Point center,bool enabled=true) { native_={center,{}}; hasNative_=enabled; }
