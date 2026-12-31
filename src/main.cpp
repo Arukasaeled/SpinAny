@@ -45,7 +45,7 @@ std::vector<HWND> recent;
 constexpr UINT foregroundEvent=WM_APP+19, lostWindow=WM_APP+20;
 void syncCards();
 void collapseActive();
-void foreground(bool switched=true);
+void foreground(HWND fg,bool switched=true);
 void CALLBACK eventProc(HWINEVENTHOOK,DWORD event,HWND h,LONG object,LONG child,DWORD,DWORD) {
     if (!h || object!=OBJID_WINDOW || child!=CHILDID_SELF) return;
     if (event==EVENT_SYSTEM_FOREGROUND)
@@ -295,11 +295,14 @@ void collapseActive() {
     schedule();
 }
 
-void foreground(bool switched) {
-    HWND fg=GetForegroundWindow();
+void foreground(HWND fg,bool switched) {
+    const HWND root=GetAncestor(fg,GA_ROOTOWNER);
+    // The guide and tray menu temporarily take focus from the real app.
+    // Windows may also report no foreground while switching windows.
+    const bool appForeground=root && root!=controller && GetWindow(fg,GW_OWNER)!=controller;
     QUERY_USER_NOTIFICATION_STATE state{};
-    bool quiet=excluded(fg) || (SUCCEEDED(SHQueryUserNotificationState(&state)) &&
-        state==QUNS_RUNNING_D3D_FULL_SCREEN);
+    const bool quiet=(appForeground?excluded(fg):paused) ||
+        (SUCCEEDED(SHQueryUserNotificationState(&state)) && state==QUNS_RUNNING_D3D_FULL_SCREEN);
     if (paused!=quiet) {
         paused=quiet;
         bypassMouse(quiet);
@@ -320,8 +323,7 @@ void foreground(bool switched) {
         if (!quiet) { layout.order(); syncCards(); }
         schedule();
     }
-    if (switched && !quiet && !menuOpen && activeExpandedHwnd && fg && fg!=controller) {
-        const HWND root=GetAncestor(fg,GA_ROOTOWNER);
+    if (switched && !quiet && !menuOpen && activeExpandedHwnd && appForeground) {
         if (root==GetAncestor(activeExpandedHwnd,GA_ROOTOWNER)) expansion.foregroundRoot=root;
         else if (root!=expansion.foregroundRoot) collapseActive();
     }
@@ -441,7 +443,7 @@ void update() {
 }
 
 void inspect() {
-    foreground(false);
+    foreground(GetForegroundWindow(),false);
     if (paused) return;
     for (auto& v:views) if (v->pass()) v->grab(modifierHeld() || drag.view==v->overlay() || menuOpen);
     for (auto& v:views) {
@@ -830,7 +832,7 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     }
     POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
     switch (msg) {
-    case foregroundEvent: foreground(); return 0;
+    case foregroundEvent: foreground(GetForegroundWindow()); return 0;
     case lostWindow:
         if (auto* view=bySource(reinterpret_cast<HWND>(wp)); view &&
             (lp==EVENT_SYSTEM_MINIMIZESTART || !IsWindow(view->source()))) release(view->source());
@@ -930,7 +932,7 @@ int run(HINSTANCE instance,bool quiet) {
         };
         HWINEVENTHOOK events[]{watch(EVENT_SYSTEM_FOREGROUND),watch(EVENT_OBJECT_DESTROY),
                               watch(EVENT_SYSTEM_MINIMIZESTART)};
-        foreground();
+        foreground(GetForegroundWindow());
         if (!quiet) showHelp(controller,appIcon,false);
         if (!configured) notice(L"config.json 无法读取，已使用默认设置。");
         // WM_TIMER is low priority. A busy WGC source or continuous mouse

@@ -43,7 +43,7 @@ jobs:
         run: .\tests\run-headless.ps1
       - name: Check guide layout and keyboard navigation on a private desktop
         run: .\tests\guide.ps1
-      - name: Check popup recovery after a display change
+      - name: Check display and pause recovery on a private desktop
         run: .\tests\display.ps1
       - name: Check drag cancellation and wheel forwarding on a private desktop
         run: .\tests\input.ps1

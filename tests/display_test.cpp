@@ -22,6 +22,29 @@ void CALLBACK cancelPopup(HWND hwnd,UINT,UINT_PTR id,DWORD) {
     EndMenu();
 }
 
+bool verifyPausedControls(HWND app) {
+    using namespace spin;
+    const auto keepsPause=[app](HWND temporaryForeground,bool switched) {
+        settings.blacklist={L"display_test.exe"};
+        foreground(app);
+        const bool entered=paused;
+        settings.blacklist.clear();
+        foreground(temporaryForeground,switched);
+        return entered && paused;
+    };
+    // Resolve the actual guide's root owner, as Windows does after activation.
+    showHelp(controller,nullptr,false);
+    const auto guide=GetWindow(controller,GW_ENABLEDPOPUP);
+    const bool stayedInGuide=guide && guide!=controller && keepsPause(guide,true);
+    const bool stayedInPopup=keepsPause(controller,false);
+    const bool stayedBetweenWindows=keepsPause(nullptr,true);
+    hideHelp();
+    foreground(app);
+    std::printf("Pause kept with guide=%d, popup owner=%d, no foreground=%d, resumed=%d\n",
+        stayedInGuide,stayedInPopup,stayedBetweenWindows,!paused);
+    return stayedInGuide && stayedInPopup && stayedBetweenWindows && !paused;
+}
+
 bool verify() {
     using namespace spin;
     WNDCLASSW wc{};
@@ -34,6 +57,7 @@ bool verify() {
     overlay=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
     if (!controller || !overlay) return false;
+    const bool recoveryControls=verifyPausedControls(overlay);
     // An entry waiting for a first capture frame is sufficient to show
     // the menu's recovery action without requiring GPU capture.
     views.push_back(std::make_unique<Surface>(overlay));
@@ -46,7 +70,7 @@ bool verify() {
     DestroyWindow(controller);
     std::printf("Display change received=%d, popup active at delivery=%d, "
         "view released=%d, fallback timeout=%d\n",notified,inMenu,restored,timedOut);
-    return armed && notified && inMenu && restored && !timedOut;
+    return recoveryControls && armed && notified && inMenu && restored && !timedOut;
 }
 }
 
