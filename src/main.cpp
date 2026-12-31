@@ -896,6 +896,7 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     case WM_SETTINGCHANGE: theme(hwnd); return 0;
     case WM_DISPLAYCHANGE:
+        if (menuOpen) EndMenu();
         restoreAll();
         return 0;
     }
