@@ -1,11 +1,7 @@
 # Run from a normal interactive desktop. Only the test fixture uses WebView2.
 . "$PSScriptRoot\run-headless.ps1"
 
-if (Needs-Build 'build\input_test.exe' @('tests\input_test.cpp','src\input.h','tools\toolchain.ps1')) {
-    Invoke-Compiler tests\input_test.cpp /Fobuild\input_test.obj /Febuild\input_test.exe /link user32.lib imm32.lib
-}
-& .\build\input_test.exe
-if ($LASTEXITCODE) { throw 'Window input tests failed.' }
+& "$PSScriptRoot\input.ps1"
 
 & "$PSScriptRoot\recovery.ps1"
 

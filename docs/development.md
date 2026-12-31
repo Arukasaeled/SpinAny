@@ -33,11 +33,12 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 powershell -File .\build.ps1 -Stage
 powershell -File .\tests\run-headless.ps1
 powershell -File .\tests\guide.ps1
+powershell -File .\tests\input.ps1
 powershell -File .\tests\config.ps1
 powershell -File .\tests\recovery.ps1
 ```
 
-`-Stage` 将 EXE 写到 `build/SpinAny.exe`，保留根目录的发行包。`run-headless.ps1` 检查几何、运动、托盘通知解析和缩放滚轮目标。`guide.ps1` 在独立桌面验证指南的默认按钮、Tab 顺序和 Esc，不向当前桌面发送按键。`recovery.ps1` 用不可见的测试窗口验证临时回正、异常退出和应用无响应时的恢复。`tests/run.ps1` 还会运行捕获、渲染和输入集成测试，需要交互式 Windows 桌面及 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
+`-Stage` 将 EXE 写到 `build/SpinAny.exe`，保留根目录的发行包。`run-headless.ps1` 检查几何、运动、托盘通知解析和缩放滚轮目标。`guide.ps1` 和 `input.ps1` 在独立桌面验证指南键盘导航、拖动取消及滚轮转发，不向当前桌面发送输入。滚轮测试用模拟 Chromium 命中检查的窗口验证遮挡时的转发和原窗口状态恢复。`recovery.ps1` 用不可见的测试窗口验证临时回正、异常退出和应用无响应时的恢复。`tests/run.ps1` 还会运行捕获、渲染和 WebView2 集成测试，需要交互式 Windows 桌面及 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 
@@ -45,6 +46,6 @@ powershell -File .\tests\recovery.ps1
 
 ## 标签构建
 
-[`Windows x64`](../.github/workflows/windows.yml) 工作流在 `main` 推送和 PR 上构建并运行几何、运动、配置和恢复测试。打标签前更新 `VERSION`，标签需与版本一致，例如 `VERSION` 为 `0.1.1` 时使用 `v0.1.1`。通过的标签构建会将 EXE 和许可证上传到对应的 Actions 运行页面。GitHub Releases 由维护者单独发布。
+[`Windows x64`](../.github/workflows/windows.yml) 工作流在 `main` 推送和 PR 上执行上述本地验证命令。打标签前更新 `VERSION`，标签需与版本一致，例如 `VERSION` 为 `0.1.1` 时使用 `v0.1.1`。通过的标签构建会将 EXE 和许可证上传到对应的 Actions 运行页面。GitHub Releases 由维护者单独发布。
 
 [使用手册](guide.md)保留了完整操作说明、历史测试和已知限制。

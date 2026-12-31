@@ -43,6 +43,8 @@ jobs:
         run: .\tests\run-headless.ps1
       - name: Check guide keyboard navigation on a private desktop
         run: .\tests\guide.ps1
+      - name: Check drag cancellation and wheel forwarding on a private desktop
+        run: .\tests\input.ps1
       - name: Run configuration and recovery tests
         run: |
           .\tests\config.ps1
