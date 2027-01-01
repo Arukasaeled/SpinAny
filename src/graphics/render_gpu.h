@@ -29,7 +29,7 @@ struct Pipeline {
     ComPtr<IDCompositionDevice> composition;
 
     HRESULT init();
-    HRESULT draw(ID3D11RenderTargetView* output, ID3D11Texture2D* source,
+    HRESULT draw(ID3D11RenderTargetView* output, FrameView source,
                  const Plane& plane, Bounds viewport, Paint paint, Card& card);
 
 private:

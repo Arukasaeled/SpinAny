@@ -56,7 +56,7 @@ class Surface {
     void order();
     void invalidate() { dirty_=true; paintOnly_=false; }
     bool layout(const Plane& plane, Bounds viewport);
-    HRESULT draw(ID3D11Texture2D* texture);
+    HRESULT draw();
     void resetInput();
     bool selectPoint(UINT msg, Point uv, bool mapped);
 public:

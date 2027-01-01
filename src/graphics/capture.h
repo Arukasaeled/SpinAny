@@ -4,9 +4,16 @@
 #include <memory>
 
 struct ID3D11Device;
-struct ID3D11Texture2D;
+struct ID3D11ShaderResourceView;
 
 namespace spin {
+
+// Borrowed from the capture until the next frame, resize or stop.
+struct FrameView {
+    ID3D11ShaderResourceView* resource{};
+    UINT width{},height{};
+    bool mips{};
+};
 
 class Capture {
 public:
@@ -16,12 +23,9 @@ public:
     void stop();
     void redirect(HWND notifyWindow);
 
-    // S_OK returns a COM reference to the WGC surface. Release it and any
-    // shader views before the next call or stop(). S_FALSE means no new image.
-    HRESULT next(ID3D11Texture2D** texture, int* width, int* height);
-    // Reuse the held frame for pose-only redraws, with the same release rule.
-    ID3D11Texture2D* mipmapped();
-    HRESULT current(ID3D11Texture2D** texture);
+    HRESULT next(int& width, int& height);
+    bool hasFrame() const;
+    HRESULT sample(bool preferMips, FrameView& frame);
 
 private:
     struct Impl;

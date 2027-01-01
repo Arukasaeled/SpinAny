@@ -1,7 +1,5 @@
 #include "surface.h"
-#include <d3d11.h>
 #include <dwmapi.h>
-#include <wrl/client.h>
 
 namespace spin {
 namespace {
@@ -260,7 +258,7 @@ bool Surface::layout(const Plane& flat, Bounds vp) {
         moveFlags|SWP_NOCOPYBITS)!=FALSE;
 }
 
-HRESULT Surface::draw(ID3D11Texture2D* texture) {
+HRESULT Surface::draw() {
     if (peeking() || (grouped_ && !arranged_)) return S_FALSE;
     const bool back=!grouped_ && motion_.back();
     if (!dirty_ && back && shown_ && reversed_) return S_FALSE;
@@ -308,12 +306,12 @@ HRESULT Surface::draw(ID3D11Texture2D* texture) {
     }
     const auto& pose=motion_.place.pose;
     // Crops keep the per-tap clamp so adjacent regions never bleed together.
-    if (!back && region_.full() && (grouped_ || pose.scale<.78 ||
-        std::abs(pose.yaw)>.65 || std::abs(pose.pitch)>.65)) {
-        if (auto* textureWithMips=feed_->capture.mipmapped()) {
-            texture=textureWithMips;
-            paint.mips=true;
-        }
+    FrameView texture{};
+    if (!back) {
+        const bool mips=region_.full() && (grouped_ || pose.scale<.78 ||
+            std::abs(pose.yaw)>.65 || std::abs(pose.pitch)>.65);
+        const HRESULT sampled=feed_->capture.sample(mips,texture);
+        if (sampled!=S_OK) return sampled;
     }
     HRESULT hr=renderer_.draw(texture,flat,vp,paint);
     if (FAILED(hr)) return hr;
@@ -337,13 +335,9 @@ HRESULT Surface::draw(ID3D11Texture2D* texture) {
 HRESULT Surface::refresh(bool newFrame) {
     if (!feed_ || (newFrame ? !primary() : !dirty_)) return S_FALSE;
     auto& s=*feed_;
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> frame;
-    if (!newFrame) {
-        HRESULT hr=s.capture.current(&frame);
-        return hr==S_OK ? draw(frame.Get()) : hr;
-    }
+    if (!newFrame) return s.capture.hasFrame()?draw():S_FALSE;
     int w{},h{};
-    HRESULT hr=s.capture.next(&frame,&w,&h);
+    HRESULT hr=s.capture.next(w,h);
     if (hr!=S_OK) return hr;
     if (w!=s.width || h!=s.height) {
         s.width=w;
@@ -353,7 +347,7 @@ HRESULT Surface::refresh(bool newFrame) {
     }
     bool presented=false;
     for (auto* view:s.views) {
-        hr=view->draw(frame.Get());
+        hr=view->draw();
         if (FAILED(hr)) return hr;
         presented|=hr==S_OK;
     }
@@ -401,8 +395,7 @@ HRESULT Surface::native(bool show,bool activate) {
         syncGeometry();
         // During a pool resize there may be no frame yet. Leave the native
         // window intact if there is nothing for the proxy to present.
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> cached;
-        if (feed_->capture.current(&cached)!=S_OK) return RO_E_CLOSED;
+        if (!feed_->capture.hasFrame()) return RO_E_CLOSED;
         if (!feed_->veil.unpeek()) return E_FAIL;
         for (auto* v:feed_->views) {
             v->invalidate();

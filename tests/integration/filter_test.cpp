@@ -32,13 +32,15 @@ static void verify() {
     D3D11_SUBRESOURCE_DATA data{pixels.data(),w*4,0};
     d.BindFlags=D3D11_BIND_SHADER_RESOURCE;
     CHECK(gpu.device->CreateTexture2D(&d,&data,&source)==S_OK);
+    ComPtr<ID3D11ShaderResourceView> view;
+    CHECK(gpu.device->CreateShaderResourceView(source.Get(),nullptr,&view)==S_OK);
     d.BindFlags=D3D11_BIND_RENDER_TARGET;
     CHECK(gpu.device->CreateTexture2D(&d,nullptr,&output)==S_OK);
     CHECK(gpu.device->CreateRenderTargetView(output.Get(),nullptr,&target)==S_OK);
     d.Usage=D3D11_USAGE_STAGING; d.BindFlags=0; d.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
     CHECK(gpu.device->CreateTexture2D(&d,nullptr,&readback)==S_OK);
     auto draw=[&](const Plane& plane,Paint paint={}) {
-        CHECK(gpu.draw(target.Get(),source.Get(),plane,{0,0,w,h},paint,card)==S_OK);
+        CHECK(gpu.draw(target.Get(),{view.Get(),w,h},plane,{0,0,w,h},paint,card)==S_OK);
         gpu.context->CopyResource(readback.Get(),output.Get());
         D3D11_MAPPED_SUBRESOURCE map{};
         CHECK(gpu.context->Map(readback.Get(),0,D3D11_MAP_READ,0,&map)==S_OK);

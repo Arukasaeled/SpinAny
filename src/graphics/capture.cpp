@@ -45,8 +45,10 @@ struct Capture::Impl {
     wgc::Direct3D11CaptureFrame held{nullptr};
     winrt::com_ptr<ID3D11Texture2D> image;
     winrt::com_ptr<ID3D11Texture2D> fallback, pyramid;
-    winrt::com_ptr<ID3D11ShaderResourceView> mipView;
+    winrt::com_ptr<ID3D11ShaderResourceView> directView, mipView;
+    UINT width{},height{};
     bool mipReady{};
+    ID3D11ShaderResourceView* mipmapped();
     winrt::Windows::Graphics::SizeInt32 size{};
     wgc::Direct3D11CaptureFramePool::FrameArrived_revoker arrived;
     wgc::GraphicsCaptureItem::Closed_revoker closed;
@@ -55,6 +57,7 @@ struct Capture::Impl {
         mail->target = nullptr;
         arrived.revoke();
         closed.revoke();
+        directView = nullptr;
         image = nullptr;
         held = nullptr;
         // A capture already stopped by Windows may report RO_E_CLOSED.
@@ -129,15 +132,13 @@ HRESULT Capture::start(HWND source, ID3D11Device* device, HWND notifyWindow, UIN
 
 // Shared by every view of this source. WGC owns LOD 0 and does not allow
 // GenerateMips on it. Allocate lazily, then reuse on pose-only updates.
-ID3D11Texture2D* Capture::mipmapped() {
-    if (!impl_ || !impl_->image) return nullptr;
-    auto& s=*impl_;
-    if (s.mipReady) return s.pyramid.get();
+ID3D11ShaderResourceView* Capture::Impl::mipmapped() {
+    if (mipReady) return mipView.get();
     winrt::com_ptr<ID3D11Device> gpu;
-    s.image->GetDevice(gpu.put());
-    if (!s.pyramid) {
+    image->GetDevice(gpu.put());
+    if (!pyramid) {
         D3D11_TEXTURE2D_DESC d{};
-        s.image->GetDesc(&d);
+        image->GetDesc(&d);
         UINT support{};
         if (FAILED(gpu->CheckFormatSupport(d.Format,&support)) ||
             !(support&D3D11_FORMAT_SUPPORT_MIP_AUTOGEN)) return nullptr;
@@ -145,31 +146,44 @@ ID3D11Texture2D* Capture::mipmapped() {
         d.MiscFlags=D3D11_RESOURCE_MISC_GENERATE_MIPS;
         d.Usage=D3D11_USAGE_DEFAULT;
         d.CPUAccessFlags=d.MipLevels=0;
-        if (FAILED(gpu->CreateTexture2D(&d,nullptr,s.pyramid.put()))) return nullptr;
-        if (FAILED(gpu->CreateShaderResourceView(s.pyramid.get(),nullptr,s.mipView.put()))) {
-            s.pyramid=nullptr;
+        if (FAILED(gpu->CreateTexture2D(&d,nullptr,pyramid.put()))) return nullptr;
+        if (FAILED(gpu->CreateShaderResourceView(pyramid.get(),nullptr,mipView.put()))) {
+            pyramid=nullptr;
             return nullptr;
         }
     }
     winrt::com_ptr<ID3D11DeviceContext> context;
     gpu->GetImmediateContext(context.put());
-    context->CopySubresourceRegion(s.pyramid.get(),0,0,0,0,s.image.get(),0,nullptr);
-    context->GenerateMips(s.mipView.get());
-    s.mipReady=true;
-    return s.pyramid.get();
+    context->CopySubresourceRegion(pyramid.get(),0,0,0,0,image.get(),0,nullptr);
+    context->GenerateMips(mipView.get());
+    mipReady=true;
+    return mipView.get();
 }
 
-HRESULT Capture::current(ID3D11Texture2D** texture) {
-    if (!texture) return E_POINTER;
-    *texture = nullptr;
-    if (!impl_ || !impl_->image) return S_FALSE;
-    impl_->image.copy_to(texture);
+bool Capture::hasFrame() const { return impl_ && impl_->image; }
+
+HRESULT Capture::sample(bool preferMips, FrameView& frame) {
+    frame={};
+    if (!hasFrame()) return S_FALSE;
+    auto& s=*impl_;
+    if (preferMips) {
+        if (auto* view=s.mipmapped()) {
+            frame={view,s.width,s.height,true};
+            return S_OK;
+        }
+    }
+    // Crops and full-resolution mirrors of the same frame share one SRV.
+    if (!s.directView) {
+        winrt::com_ptr<ID3D11Device> gpu;
+        s.image->GetDevice(gpu.put());
+        const auto hr=gpu->CreateShaderResourceView(s.image.get(),nullptr,s.directView.put());
+        if (FAILED(hr)) return hr;
+    }
+    frame={s.directView.get(),s.width,s.height,false};
     return S_OK;
 }
 
-HRESULT Capture::next(ID3D11Texture2D** texture, int* width, int* height) {
-    if (!texture || !width || !height) return E_POINTER;
-    *texture = nullptr;
+HRESULT Capture::next(int& width, int& height) {
     if (!impl_) return S_FALSE;
     auto& s = *impl_;
     s.mail->pending = false;
@@ -183,6 +197,9 @@ HRESULT Capture::next(ID3D11Texture2D** texture, int* width, int* height) {
         }
         const auto size = frame.ContentSize();
         if (size.Width <= 0 || size.Height <= 0) return S_FALSE;
+        // Release the old WGC view before returning its buffer to the pool.
+        s.directView=nullptr;
+        s.mipReady=false;
         if (size.Width != s.size.Width || size.Height != s.size.Height) {
             // This frame can be clipped or have stale pixels outside ContentSize.
             frame = nullptr;
@@ -220,11 +237,12 @@ HRESULT Capture::next(ID3D11Texture2D** texture, int* width, int* height) {
             context->CopyResource(s.fallback.get(), image.get());
             s.image = s.fallback;
         }
-        s.mipReady=false;
+        s.width=desc.Width;
+        s.height=desc.Height;
         s.held = std::move(frame); // Keep WGC from recycling the sampled buffer.
-        *width = size.Width;
-        *height = size.Height;
-        return current(texture);
+        width = size.Width;
+        height = size.Height;
+        return S_OK;
     } catch (...) {
         return winrt::to_hresult();
     }

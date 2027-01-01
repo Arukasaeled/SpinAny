@@ -31,7 +31,7 @@ struct Parameters {
 };
 static_assert(sizeof(Parameters) == 96);
 
-static Parameters parameters(const Paint& p, float w, float h) {
+static Parameters parameters(const Paint& p, float w, float h, bool mips) {
     const float dx = p.u1-p.u0, dy = p.v1-p.v0;
     const float xPad = 0.5f*std::min(std::abs(dx),1.f/w);
     const float yPad = 0.5f*std::min(std::abs(dy),1.f/h);
@@ -41,7 +41,7 @@ static Parameters parameters(const Paint& p, float w, float h) {
          std::max(p.u0,p.u1)-xPad, std::max(p.v0,p.v1)-yPad},
         p.selection, w, h, std::clamp(p.depth,0.f,1.f),
         (p.selection[2] > p.selection[0] || p.pin[1] > 0) ? 1.f : 0.f,
-        {p.fit > 0 && p.fit < 1 ? 1.f/p.fit : 1.f, std::max(1.f,p.fit)}, p.pin,p.opacity,p.mips?1.f:0.f,{}
+        {p.fit > 0 && p.fit < 1 ? 1.f/p.fit : 1.f, std::max(1.f,p.fit)}, p.pin,p.opacity,mips?1.f:0.f,{}
     };
 }
 
@@ -196,32 +196,26 @@ HRESULT Card::prepare(ID3D11Device* device, HWND window, float aspect) {
     return S_OK;
 }
 
-HRESULT Pipeline::draw(ID3D11RenderTargetView* output, ID3D11Texture2D* source,
+HRESULT Pipeline::draw(ID3D11RenderTargetView* output, FrameView source,
                        const Plane& plane, Bounds viewport, Paint paint, Card& card) {
     const int w = viewport.right - viewport.left;
     const int h = viewport.bottom - viewport.top;
     plane.triangles(viewport, points);
     if (points.empty()) return S_FALSE;
-    ComPtr<ID3D11ShaderResourceView> view;
-    D3D11_TEXTURE2D_DESC desc{};
-    if (source) source->GetDesc(&desc);
     if (paint.back) {
         float aspect = paint.aspect;
         if (aspect <= 0)
-            aspect = std::max(1.f, desc.Width*std::abs(paint.u1-paint.u0)) /
-                     std::max(1.f, desc.Height*std::abs(paint.v1-paint.v0));
+            aspect = std::max(1.f, source.width*std::abs(paint.u1-paint.u0)) /
+                     std::max(1.f, source.height*std::abs(paint.v1-paint.v0));
         SPIN_CHECK(card.prepare(device.Get(), paint.back, aspect));
-        view = card.view;
-        desc.Width = card.width;
-        desc.Height = card.height;
+        source = {card.view.Get(), UINT(card.width), UINT(card.height)};
         float alpha=paint.opacity;
         paint = {1,0,0,1,paint.depth};
         paint.opacity=alpha; // Unmirror the back and suppress front-only marks.
     } else {
         card.view.Reset();
-        SPIN_CHECK(device->CreateShaderResourceView(source, nullptr, &view));
     }
-    SPIN_CHECK(upload(parameters(paint,float(desc.Width),float(desc.Height))));
+    SPIN_CHECK(upload(parameters(paint,float(source.width),float(source.height),source.mips)));
     auto* ctx = context.Get();
     const UINT stride = sizeof(Vertex), offset = 0;
     ctx->IASetVertexBuffers(0, 1, vertices.GetAddressOf(), &stride, &offset);
@@ -229,9 +223,9 @@ HRESULT Pipeline::draw(ID3D11RenderTargetView* output, ID3D11Texture2D* source,
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx->VSSetShader(vs.Get(), nullptr, 0);
     ctx->PSSetShader(ps.Get(), nullptr, 0);
-    ctx->PSSetSamplers(0, 1, (paint.mips?anisotropic:sampler).GetAddressOf());
+    ctx->PSSetSamplers(0, 1, (source.mips?anisotropic:sampler).GetAddressOf());
     ctx->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
-    ctx->PSSetShaderResources(0, 1, view.GetAddressOf());
+    ctx->PSSetShaderResources(0, 1, &source.resource);
     ctx->RSSetState(raster.Get());
     const D3D11_VIEWPORT vp{0, 0, float(w), float(h), 0, 1};
     ctx->RSSetViewports(1, &vp);
@@ -325,8 +319,8 @@ void Renderer::stop() {
     impl_.reset();
 }
 
-HRESULT Renderer::draw(ID3D11Texture2D* source, const Plane& plane, Bounds viewport, Paint paint) {
-    if (!impl_ || (!source && !paint.back)) return E_INVALIDARG;
+HRESULT Renderer::draw(FrameView source, const Plane& plane, Bounds viewport, Paint paint) {
+    if (!impl_ || (!source.resource && !paint.back)) return E_INVALIDARG;
     const int w = viewport.right - viewport.left;
     const int h = viewport.bottom - viewport.top;
     if (w <= 0 || h <= 0) return S_FALSE;

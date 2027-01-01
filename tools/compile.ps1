@@ -12,7 +12,7 @@ function Needs-Build($out, $deps) {
 $headers = @{
     config = @('src\app\config.h')
     capture = @('src\graphics\capture.h')
-    render = @('src\graphics\render.h','src\graphics\render_gpu.h','src\scene\plane.h','build\vs.h','build\ps.h')
+    render = @('src\graphics\render.h','src\graphics\render_gpu.h','src\graphics\capture.h','src\scene\plane.h','build\vs.h','build\ps.h')
     veil = @('src\window\veil.h')
     motion = @('src\scene\motion.h','src\scene\cloth.h','src\scene\plane.h')
     surface = @('src\window\surface.h','src\input\input.h','src\graphics\render.h','src\graphics\capture.h','src\window\veil.h')

@@ -163,6 +163,12 @@ static bool run(bool web, HWND proxy) {
     printf("cached redraw=%d intact=%d\n",cached,intact);
     bool resized=true;
     if (!web) {
+        // Switch between direct and mipmapped sampling on one held frame,
+        // then resize while the scaled view is active.
+        for (int delta : {-600,600,-600}) {
+            view.zoom(delta);
+            if (view.refresh(false)!=S_OK || frames!=initial) return false;
+        }
         RECT old{}; GetWindowRect(source,&old);
         const int count=frames;
         const auto corner=view.plane().project({0,0});
@@ -170,7 +176,10 @@ static bool run(bool web, HWND proxy) {
                      SWP_NOZORDER|SWP_NOMOVE|SWP_NOACTIVATE);
         pump(660);
         resized=frames>count && std::abs(view.plane().project({0,0}).x-corner.x)>1. && view.check()==S_OK;
-        printf("live resize=%d\n",resized);
+        view.zoom(600);
+        const bool detail=view.refresh(false)==S_OK && view.check()==S_OK;
+        printf("live resize=%d, full-resolution redraw after resize=%d\n",resized,detail);
+        if (!detail) return false;
         for (HWND band:{HWND_NOTOPMOST,HWND_TOPMOST}) {
             if (!SetWindowPos(source,band,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE) ||
                 view.check()!=S_OK || ((GetWindowLongW(proxy,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0)

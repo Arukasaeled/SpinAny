@@ -1,12 +1,10 @@
 #pragma once
 
+#include "capture.h"
 #include "scene/plane.h"
 #include <windows.h>
 #include <array>
 #include <memory>
-
-struct ID3D11Device;
-struct ID3D11Texture2D;
 
 namespace spin {
 
@@ -19,7 +17,6 @@ struct Paint {
     float fit=0;                 // Source aspect / face aspect. Zero means stretch.
     std::array<float,2> pin{};
     float opacity=1;
-    bool mips=false;
 };
 
 class Renderer {
@@ -28,7 +25,7 @@ public:
     ~Renderer();
     HRESULT start(HWND overlay);
     ID3D11Device* device() const;
-    HRESULT draw(ID3D11Texture2D* source, const Plane& plane, Bounds viewport, Paint paint={});
+    HRESULT draw(FrameView source, const Plane& plane, Bounds viewport, Paint paint={});
     void stop();
 
 private:
