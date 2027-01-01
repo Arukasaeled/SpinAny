@@ -83,6 +83,27 @@ bool addTray() {
     return true;
 }
 
+void registerTray() {
+    trayRetry.restart(addTray());
+    if (!trayRetry.pending()) KillTimer(controller,trayTimer);
+    else if (!SetTimer(controller,trayTimer,TrayRetry::interval,nullptr)) trayRetry={};
+}
+
+bool waitForTray() {
+    // At sign-in Explorer can lag behind startup apps. Keep processing
+    // shutdown and TaskbarCreated, but install no hooks until the icon exists.
+    registerTray();
+    MSG message{};
+    while (trayRetry.pending() && !quitting) {
+        if (GetMessageW(&message,nullptr,0,0)<=0) return false;
+        if (!helpMessage(message)) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    return !quitting && trayRetry.registered();
+}
+
 POINT trayMenuPoint() {
     // WM_CONTEXTMENU does not guarantee an anchor in the v4 callback.
     NOTIFYICONIDENTIFIER target{sizeof target,controller,trayIconId,{}};
@@ -841,9 +862,7 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
 LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     if (explorerRestart && msg==explorerRestart && controller && !quitting) {
         // Explorer can announce the new taskbar before it accepts icons.
-        trayRetry.restart(addTray());
-        if (trayRetry.pending()) SetTimer(hwnd,trayTimer,TrayRetry::interval,nullptr);
-        else KillTimer(hwnd,trayTimer);
+        registerTray();
         return 0;
     }
     POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
@@ -941,7 +960,7 @@ int run(HINSTANCE instance,bool quiet) {
     Veil::recover();
     theme(controller);
     const auto configError=loadSettings();
-    bool active=addTray() && startMouse(controller);
+    bool active=waitForTray() && startMouse(controller);
     if (active) {
         auto watch=[](DWORD event) {
             return SetWinEventHook(event,event,nullptr,eventProc,0,0,WINEVENT_OUTOFCONTEXT);
@@ -983,7 +1002,7 @@ int run(HINSTANCE instance,bool quiet) {
             }
         }
         for (auto event:events) if (event) UnhookWinEvent(event);
-    } else if (!quiet) {
+    } else if (!quiet && !quitting) {
         MessageBoxW(nullptr,L"无法创建托盘图标或注册手势钩子。",L"SpinAny",MB_ICONWARNING);
     }
     stopMouse();

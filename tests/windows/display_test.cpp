@@ -3,13 +3,20 @@
 #include <shellapi.h>
 namespace {
 QUERY_USER_NOTIFICATION_STATE shellState=QUNS_ACCEPTS_NOTIFICATIONS;
+unsigned registrations{},failures{};
+BOOL testTrayIcon(DWORD message,PNOTIFYICONDATAW) {
+    if (message==NIM_ADD) return ++registrations>failures;
+    return TRUE;
+}
 HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
     *state=shellState;
     return S_OK;
 }
 }
 #define SHQueryUserNotificationState testNotificationState
+#define Shell_NotifyIconW testTrayIcon
 #include "app/main.cpp"
+#undef Shell_NotifyIconW
 #undef SHQueryUserNotificationState
 #include <cstdio>
 #include <thread>
@@ -38,6 +45,25 @@ void CALLBACK cancelPopup(HWND hwnd,UINT,UINT_PTR id,DWORD) {
     KillTimer(hwnd,id);
     timedOut=true;
     EndMenu();
+}
+
+bool verifyTrayStartup() {
+    using namespace spin;
+    // Only Shell_NotifyIconW is simulated. The controller waits on its real
+    // message queue and must stop the timer once registration succeeds.
+    failures=1;
+    const bool retried=waitForTray() && registrations==2 && !KillTimer(controller,trayTimer);
+    registrations=0;
+    explorerRestart=WM_APP+101;
+    const bool restarted=PostMessageW(controller,explorerRestart,0,0) && waitForTray() &&
+        registrations==2 && !KillTimer(controller,trayTimer);
+    explorerRestart=0;
+    registrations=0;
+    failures=20;
+    for (int i=0;i<10;++i) PostMessageW(controller,WM_TIMER,trayTimer,0);
+    const bool expired=!waitForTray() && registrations==11 && !KillTimer(controller,trayTimer);
+    std::printf("Tray startup timer=%d, taskbar announcement=%d, bounded failure=%d\n",retried,restarted,expired);
+    return retried && restarted && expired;
 }
 
 bool verifyPausedControls(HWND app) {
@@ -134,13 +160,14 @@ bool verify() {
     const auto app=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
     if (!controller || !app) return false;
+    const bool trayStartup=verifyTrayStartup();
     const bool recoveryControls=verifyPausedControls(app);
     const bool fullScreenRecovery=verifyFullScreenRecovery(app);
     const bool displayChange=verifyPopupChange(PopupChange::Display);
     const bool viewRemoval=verifyPopupChange(PopupChange::RemoveView);
     DestroyWindow(app);
     DestroyWindow(controller);
-    return recoveryControls && fullScreenRecovery && displayChange && viewRemoval;
+    return trayStartup && recoveryControls && fullScreenRecovery && displayChange && viewRemoval;
 }
 }
 

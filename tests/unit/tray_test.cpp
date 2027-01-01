@@ -20,21 +20,21 @@ int main() {
         return 1;
     }
     TrayRetry retry;
-    assert(!retry.pending());
+    assert(!retry.pending() && !retry.registered());
     retry.restart(true);
-    assert(!retry.pending());
+    assert(!retry.pending() && retry.registered());
     retry.restart(false);
-    assert(retry.pending());
+    assert(retry.pending() && !retry.registered());
     retry.completeAttempt(false);
     assert(retry.pending());
     retry.completeAttempt(true);
-    assert(!retry.pending());
+    assert(!retry.pending() && retry.registered());
     retry.restart(false);
     for (unsigned i=0;i<10;++i) {
         assert(retry.pending());
         retry.completeAttempt(false);
     }
-    assert(!retry.pending());
+    assert(!retry.pending() && !retry.registered());
     retry.restart(false);
     assert(retry.pending());
     std::puts("Tray notification decoding and registration retry passed.");
