@@ -1,5 +1,5 @@
-#include "../src/plane.h"
-#include "../src/cloth.h"
+#include "plane.h"
+#include "cloth.h"
 #include <cstdio>
 #include <cstdlib>
 

@@ -5,8 +5,8 @@
 
 & "$PSScriptRoot\recovery.ps1"
 
-if (Needs-Build 'build\filter_test.exe' @('tests\filter_test.cpp','build\render.obj')) {
-    Invoke-Compiler tests\filter_test.cpp /Fobuild\filter_test.obj /Febuild\filter_test.exe /link build\render.obj @libs
+if (Needs-Build 'build\filter_test.exe' @('tests\integration\filter_test.cpp','build\render.obj')) {
+    Invoke-Compiler tests\integration\filter_test.cpp /Fobuild\filter_test.obj /Febuild\filter_test.exe /link build\render.obj @libs
 }
 & .\build\filter_test.exe
 if ($LASTEXITCODE) { throw 'D3D11 sampling tests failed.' }
@@ -25,17 +25,17 @@ if (!(Test-Path -LiteralPath "$web\WebView2LoaderStatic.lib") -or !(Test-Path -L
         }
     } finally { $package.Dispose() }
 }
-if (Needs-Build 'build\fixture.exe' @('tests\fixture.cpp',"$web\WebView2.h","$web\WebView2LoaderStatic.lib")) {
-    Invoke-Compiler /Ibuild\websdk tests\fixture.cpp /Fobuild\fixture.obj /Febuild\fixture.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:build\websdk
+if (Needs-Build 'build\fixture.exe' @('tests\integration\fixture.cpp',"$web\WebView2.h","$web\WebView2LoaderStatic.lib")) {
+    Invoke-Compiler /Ibuild\websdk tests\integration\fixture.cpp /Fobuild\fixture.obj /Febuild\fixture.exe /link /SUBSYSTEM:WINDOWS /LIBPATH:build\websdk
 }
-if (Needs-Build 'build\integration.exe' ($objects + @('tests\integration.cpp','tests\sample.h'))) {
-    Invoke-Compiler tests\integration.cpp /Fobuild\integration.obj /Febuild\integration.exe /link @objects @libs
+if (Needs-Build 'build\integration.exe' ($objects + @('tests\integration\integration.cpp','tests\integration\sample.h'))) {
+    Invoke-Compiler tests\integration\integration.cpp /Fobuild\integration.obj /Febuild\integration.exe /link @objects @libs
 }
 & .\build\integration.exe
 if ($LASTEXITCODE) { throw 'Desktop integration tests failed.' }
 
-if (Needs-Build 'build\sandbox_test.exe' ($objects + @('tests\sandbox_test.cpp','tests\sample.h'))) {
-    Invoke-Compiler tests\sandbox_test.cpp /Fobuild\sandbox_test.obj /Febuild\sandbox_test.exe /link @objects @libs
+if (Needs-Build 'build\sandbox_test.exe' ($objects + @('tests\integration\sandbox_test.cpp','tests\integration\sample.h'))) {
+    Invoke-Compiler tests\integration\sandbox_test.cpp /Fobuild\sandbox_test.obj /Febuild\sandbox_test.exe /link @objects @libs
 }
 & .\build\sandbox_test.exe
 if ($LASTEXITCODE) { throw 'Sandbox window tests failed.' }

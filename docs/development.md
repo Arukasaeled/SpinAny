@@ -7,7 +7,11 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 | 路径 | 内容 |
 | --- | --- |
 | [`src/`](../src/) | 原生代码、着色器与程序图标 |
-| [`tests/`](../tests/) | 核心、集成及真实桌面测试 |
+| [`tests/`](../tests/) | PowerShell 测试入口，按运行环境选择下列用例 |
+| [`tests/unit/`](../tests/unit/) | 几何、运动、按键和目标选择，可无桌面运行 |
+| [`tests/windows/`](../tests/windows/) | 配置、恢复及独立桌面上的指南、控制器和输入测试 |
+| [`tests/integration/`](../tests/integration/) | 渲染、捕获、Win32 和 WebView2 样本及延迟测量 |
+| [`tests/desktop/`](../tests/desktop/) | 会移动系统指针或发送按键的真实桌面脚本 |
 | [`tools/`](../tools/) | 构建工具链和图标生成脚本 |
 | [`docs/`](./) | 使用手册、开发索引和产品图 |
 | [`build.ps1`](../build.ps1) | Windows x64 构建入口 |
