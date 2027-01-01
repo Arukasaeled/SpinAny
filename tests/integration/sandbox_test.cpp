@@ -53,7 +53,7 @@ int sample(Surface& v) {
     return 0;
 }
 
-bool run() {
+bool run(bool boundsOnly=false) {
     Sample a,b;
     // Set topmost at creation. Windows may refuse to raise another process's
     // window from a background test runner, leaving the pixel probes occluded.
@@ -176,6 +176,24 @@ bool run() {
     tile.offset({-6,-3});
     tile.mirror();
     REQUIRE(tile.refresh(false)==S_OK && GetWindowRect(tracked,&moved) && EqualRect(&initial,&moved));
+    tile.offset({.5,.5});
+    REQUIRE(tile.refresh(false)==S_OK && GetWindowRect(tracked,&initial));
+    placements=0;
+    const auto centerBefore=tile.motion().place.center;
+    const Bounds boundsBefore=tile.plane().bounds();
+    tile.offset({.01,.01});
+    const auto centerAfter=tile.motion().place.center;
+    const Bounds boundsAfter=tile.plane().bounds();
+    REQUIRE(centerBefore.x!=centerAfter.x && centerBefore.y!=centerAfter.y &&
+            boundsBefore.left==boundsAfter.left && boundsBefore.top==boundsAfter.top &&
+            boundsBefore.right==boundsAfter.right && boundsBefore.bottom==boundsAfter.bottom);
+    const auto unchangedBoundsResult=tile.refresh(false);
+    const bool gotMovedBounds=GetWindowRect(tracked,&moved)!=FALSE;
+    REQUIRE(unchangedBoundsResult==S_OK && gotMovedBounds && EqualRect(&initial,&moved));
+    std::puts("A subpixel move kept the overlay in its existing integer rectangle.");
+    tile.offset({-.51,-.51});
+    REQUIRE(tile.refresh(false)==S_OK);
+    if (boundsOnly) return true;
     tracked=nullptr;
     int both=0;
     for (Surface* test:{&one,&tile}) {
@@ -315,7 +333,7 @@ int wmain(int argc,wchar_t** argv) {
     wc.lpfnWndProc=proxyProc;
     wc.lpszClassName=L"SandboxFixtureView";
     if (!RegisterClassW(&wc)) return 1;
-    bool ok=run();
+    bool ok=run(argc==2 && !wcscmp(argv[1],L"--bounds-only"));
     RoUninitialize();
     return ok?0:1;
 }

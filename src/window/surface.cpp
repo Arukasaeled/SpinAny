@@ -7,6 +7,9 @@ namespace {
 // composites the exposed desktop. Invalidating underlying GDI windows along
 // every scanline of a rotating polygon can stall SetWindowPos for a whole frame.
 constexpr UINT moveFlags=SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_NOREDRAW;
+bool sameBounds(Bounds a,Bounds b) {
+    return a.left==b.left && a.top==b.top && a.right==b.right && a.bottom==b.bottom;
+}
 Point midpoint(RECT r) { return {(r.left+r.right)*.5,(r.top+r.bottom)*.5}; }
 RECT sourceRect(HWND window,int w,int h) {
     RECT raw{},frame{};
@@ -156,6 +159,7 @@ void Surface::close() {
     displayed_.reset();
     lastTitle_.clear();
     shown_=dirty_=paintOnly_=grouped_=fitted_=reversed_=rectangular_=false;
+    overlayBoundsValid_=false;
     depth_=fit_=0;
     captionClick_=0;
 }
@@ -257,8 +261,13 @@ bool Surface::layout(const Plane& flat, Bounds vp) {
         }
         rectangular_=false;
     }
-    return SetWindowPos(overlay_,nullptr,vp.left,vp.top,vp.right-vp.left,vp.bottom-vp.top,
-        moveFlags|SWP_NOCOPYBITS)!=FALSE;
+    if (!overlayBoundsValid_ || !sameBounds(overlayBounds_,vp)) {
+        if (!SetWindowPos(overlay_,nullptr,vp.left,vp.top,vp.right-vp.left,vp.bottom-vp.top,
+            moveFlags|SWP_NOCOPYBITS)) return false;
+        overlayBounds_=vp;
+        overlayBoundsValid_=true;
+    }
+    return true;
 }
 
 HRESULT Surface::draw() {
@@ -537,6 +546,8 @@ bool Surface::moveDisplayed(const Plane& moved,Point delta,Bounds desk) {
     if (!contained(a) || !contained(b) || b.left-a.left!=delta.x || b.top-a.top!=delta.y ||
         b.right-a.right!=delta.x || b.bottom-a.bottom!=delta.y ||
         !SetWindowPos(overlay_,nullptr,b.left,b.top,0,0,moveFlags|SWP_NOSIZE)) return false;
+    overlayBounds_=b;
+    overlayBoundsValid_=true;
     displayed_=moved;
     return true;
 }
