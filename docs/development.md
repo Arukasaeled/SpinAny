@@ -31,7 +31,7 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 
 ## 本地验证
 
-从根目录运行以下命令。默认使用增量构建，生成文件和依赖缓存放在 `build/`。
+从根目录运行以下命令。默认使用增量构建，生成文件和依赖缓存放在 `build/`。单独运行 `run-headless.ps1`、`guide.ps1`、`input.ps1`、`config.ps1` 或 `recovery.ps1` 时，只编译对应测试需要的模块。配置测试在临时目录读取样例，保留 `build/config.json`。
 
 ```powershell
 powershell -File .\build.ps1 -Stage

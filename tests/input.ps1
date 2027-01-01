@@ -1,5 +1,5 @@
 # Run input fixtures on a private desktop without switching to it.
-. "$PSScriptRoot\..\build.ps1" -CoreOnly
+. "$PSScriptRoot\..\tools\compile.ps1"
 
 if (Needs-Build 'build\input_test.exe' @('tests\windows\input_test.cpp','src\input\input.h','tools\toolchain.ps1')) {
     Invoke-Compiler tests\windows\input_test.cpp /Fobuild\input_test.obj /Febuild\input_test.exe /link user32.lib imm32.lib

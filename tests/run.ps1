@@ -1,5 +1,6 @@
 # Run from a normal interactive desktop. Only the test fixture uses WebView2.
-. "$PSScriptRoot\run-headless.ps1"
+. "$PSScriptRoot\..\build.ps1" -CoreOnly
+& "$PSScriptRoot\run-headless.ps1"
 
 & "$PSScriptRoot\input.ps1"
 

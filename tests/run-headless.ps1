@@ -1,5 +1,6 @@
 # These tests can run without an interactive desktop.
-. "$PSScriptRoot\..\build.ps1" -CoreOnly
+. "$PSScriptRoot\..\tools\compile.ps1"
+Invoke-SpinCompile 'scene\motion'
 
 if (Needs-Build 'build\plane_test.exe' @('tests\unit\plane_test.cpp','src\scene\plane.h','src\scene\cloth.h','tools\toolchain.ps1')) {
     Invoke-Compiler tests\unit\plane_test.cpp /Fobuild\plane_test.obj /Febuild\plane_test.exe
