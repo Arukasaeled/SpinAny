@@ -1,6 +1,7 @@
 # Default to a private desktop. The integration suite opts into live capture.
 param([switch]$LiveReload)
 . "$PSScriptRoot\..\build.ps1" -Stage
+if ($LiveReload) { & "$PSScriptRoot\fixture.ps1" }
 
 $dependencies = @($objects | Where-Object { $_ -notin 'build\obj\main.obj','build\obj\menu.obj' })
 if (Needs-Build 'build\tests\display_test.exe' ($objects + @('tests\windows\display_test.cpp','tests\integration\sample.h'))) {

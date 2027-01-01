@@ -1,5 +1,10 @@
-# Dedicated fixtures only. The hover checks move the pointer without clicking.
+# Dedicated fixtures only. This script moves the pointer and clicks the samples.
 param([switch]$Stage)
+$ErrorActionPreference='Stop'
+$fixturePath="$PSScriptRoot\..\..\build\tests\fixture.exe"
+if (!(Test-Path -LiteralPath $fixturePath -PathType Leaf)) {
+    & "$PSScriptRoot\..\fixture.ps1"
+}
 . "$PSScriptRoot\ExplorerProbeBase.ps1"
 function Assert-Case($condition,$message) {
     if (!$condition) { throw "FAIL $message" }
@@ -29,7 +34,7 @@ try {
     $exe=if ($Stage) { "$PWD\build\SpinAny.exe" } else { "$PWD\SpinAny.exe" }
     Start-ExSpin $exe
     foreach ($i in 0,1) {
-        $proc=Start-Process "$PWD\build\tests\fixture.exe" -WindowStyle Hidden -PassThru
+        $proc=Start-Process -FilePath $fixturePath -WindowStyle Hidden -PassThru
         Wait-Ex { $script:h=Find-ExWindow 'SpinAnyFixture' $proc; $h -and [ExProbe]::IsWindowVisible($h) } 'fixture'
         $owned+=@{p=$proc;w=$h}
         [void][ExProbe]::SetWindowPos($h,0,(500+550*$i),350,460,340,0)

@@ -20,8 +20,11 @@ if (!$ver) {
 if (!$ver -or !(Test-Path -LiteralPath "$sdk\Include\$ver\cppwinrt\winrt\Windows.Graphics.Capture.h")) {
     throw "Windows SDK with C++/WinRT headers required. Requested SDK: $ver"
 }
-Write-Host "MSVC $(Split-Path -Leaf $vc) (x64), Windows SDK $ver"
-$env:PATH = "$vc\bin\Hostx64\x64;$sdk\bin\$ver\x64;$env:PATH"
+$toolPath = "$vc\bin\Hostx64\x64;$sdk\bin\$ver\x64;"
+if (!$env:PATH.StartsWith($toolPath, [StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host "MSVC $(Split-Path -Leaf $vc) (x64), Windows SDK $ver"
+    $env:PATH = $toolPath + $env:PATH
+}
 $env:INCLUDE = "$vc\include;$sdk\Include\$ver\ucrt;$sdk\Include\$ver\shared;$sdk\Include\$ver\um;$sdk\Include\$ver\winrt;$sdk\Include\$ver\cppwinrt"
 $env:LIB = "$vc\lib\x64;$sdk\Lib\$ver\ucrt\x64;$sdk\Lib\$ver\um\x64"
 $cxx = '/nologo /std:c++20 /permissive- /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /Ibuild\obj /Isrc'.Split(' ')

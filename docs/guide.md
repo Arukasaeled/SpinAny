@@ -120,5 +120,5 @@ Windows 11，根目录 x64 版本。以下为本机结果。桌面有其他活�
 安装 Visual Studio 2022 C++ x64 工具和 Windows 11 SDK 10.0.26100 或更新版本。在项目根目录运行 `powershell -File .\build.ps1` 生成根目录 EXE，追加 `-Stage` 则输出到 `build\SpinAny.exe`。默认增量编译。
 
 - `powershell -File .\tests\run.ps1` 串行运行几何、运动、恢复、采样、Win32、WebView2 和多视图测试。测试需要本机 WebView2 运行时，缺少 SDK 时自动下载到 `build\websdk`。
-- 可用 `powershell -File .\tests\config.ps1` 单独验证配置、进程排除和权限读取。首次完成上述测试后，可在空闲桌面运行 `powershell -File .\tests\latency.ps1`。它只操作专用样本，输出各项更新的中位数、P95、最大耗时及超过 8 毫秒的次数。
+- 可用 `powershell -File .\tests\config.ps1` 单独验证配置、进程排除和权限读取。在空闲桌面运行 `powershell -File .\tests\latency.ps1` 可直接测量更新耗时。脚本会自动准备专用样本，输出中位数、P95、最大耗时及超过 8 毫秒的次数。
 - 真实桌面回归脚本在 `tests\desktop` 下，包括 `verify-dock.ps1`、`verify-explorer.ps1`、`verify-multi.ps1` 和 `verify-chrome.ps1`。先退出 SpinAny，在空闲、未锁定且有足够空间的桌面上，从项目根目录用 `powershell -File .\tests\desktop\verify-chrome.ps1` 等命令逐个执行。脚本会启动专用测试窗口，使用系统级鼠标键盘输入。Chrome 脚本使用独立临时配置，按显示器工作区布置窗口，可用 `-Stage` 测试 `build\SpinAny.exe`，用 `-WheelOnly` 只测镜像滚轮。

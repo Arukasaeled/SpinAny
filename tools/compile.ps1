@@ -19,12 +19,13 @@ $headers = @{
     help = @('src\ui\help.h')
     mouse = @('src\input\mouse.h','src\input\safety_keys.h','src\input\wheel_target.h')
 }
-foreach ($name in 'motion','help','mouse') { $headers[$name] += @('src\app\config.h') }
 $headers.surface += $headers.motion
 $headers.layout = $headers.surface + @('src\scene\layout.h','src\scene\cube_faces.h')
 $headers.menu = $headers.layout + 'src\ui\menu.h'
-$headers.help += 'src\app\system.h'
-$headers.menu += 'src\app\system.h'
+# Keep motion.cpp's private config.h dependency out of surface and layout.
+$headers.motion += $headers.config
+$headers.help += @('src\app\system.h','src\app\config.h')
+$headers.menu += 'src\app\config.h'
 $headers.main = @('src\ui\hint.h','src\app\system.h','src\input\dock_hover.h','src\ui\tray.h') + $headers.menu + $headers.help + $headers.mouse
 
 # A focused test can request a single product object without loading the
