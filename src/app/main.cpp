@@ -33,6 +33,7 @@ std::vector<std::unique_ptr<Surface>> views;
 std::vector<HWND> temporary;
 Layout layout;
 bool menuOpen,quitting,paused,manualPause,excludedForeground,fullScreen;
+HWND lastApp{};
 std::optional<HWND> popupTarget;
 bool popupInvalidated;
 bool trayVersion4;
@@ -71,6 +72,11 @@ void setTrayTip() {
     const auto tip=paused ? L"SpinAny  ·  手势已暂停  ·  右击查看菜单" :
         L"SpinAny  ·  "+settings.modifier()+L" 轻点右键打开菜单  ·  单击查看指南";
     wcsncpy_s(icon.szTip,tip.c_str(),_TRUNCATE);
+}
+
+void updateTrayTip() {
+    setTrayTip();
+    if (trayRetry.registered()) Shell_NotifyIconW(NIM_MODIFY,&icon);
 }
 
 bool addTray() {
@@ -342,7 +348,10 @@ void foreground(HWND fg,bool switched) {
     // The guide and tray menu temporarily take focus from the real app.
     // Windows may also report no foreground while switching windows.
     const bool appForeground=root && root!=controller && GetWindow(fg,GW_OWNER)!=controller;
-    if (appForeground) excludedForeground=excluded(fg);
+    if (appForeground) {
+        lastApp=fg;
+        excludedForeground=excluded(fg);
+    }
     QUERY_USER_NOTIFICATION_STATE state{};
     const bool exclusive=SUCCEEDED(SHQueryUserNotificationState(&state)) && state==QUNS_RUNNING_D3D_FULL_SCREEN;
     if (fullScreen!=exclusive) {
@@ -359,8 +368,7 @@ void foreground(HWND fg,bool switched) {
         dismissPopup();
         paused=quiet;
         bypassMouse(quiet);
-        setTrayTip();
-        if (trayRetry.registered()) Shell_NotifyIconW(NIM_MODIFY,&icon);
+        updateTrayTip();
         if (quiet) {
             cancelMouse();
             interruptInteractions();
@@ -575,11 +583,48 @@ void split(Surface& v,UINT command) {
     select(other);
 }
 
+void applySettings(Settings next) {
+    const bool exclusionsChanged=settings.blacklist!=next.blacklist;
+    const bool widthChanged=settings.edgeWidth!=next.edgeWidth;
+    settings=std::move(next);
+    setMouseModifiers(settings.keys);
+    if (exclusionsChanged) {
+        // The tray or guide can own focus while the user reloads. Recheck
+        // the last application as well as every distinct managed source.
+        excludedForeground=excluded(lastApp);
+        std::vector<HWND> restore;
+        for (auto& view:views)
+            if (view->primary() && excluded(view->source())) restore.push_back(view->source());
+        for (auto source:restore) release(source);
+    }
+    const bool wasPaused=paused;
+    foreground(GetForegroundWindow(),false);
+    if (wasPaused==paused) updateTrayTip();
+    refreshHelp();
+    for (auto& view:views) {
+        if (widthChanged) view->wakeShutter();
+        if (view->pass()) view->grab(modifierHeld());
+    }
+    schedule();
+}
+
+void reloadSettings() {
+    Settings next;
+    const auto error=readSettings(next);
+    if (!error.empty()) {
+        notice((L"config.json "+error+L"。已保留原设置。").c_str());
+        return;
+    }
+    applySettings(std::move(next));
+    notice((L"已重新加载配置。当前组合键为 "+settings.modifier(L" + ")+L"。").c_str());
+}
+
 void command(UINT id,Surface* v,std::optional<POINT> at={}) {
     switch (id) {
     case exitId: PostMessageW(controller,WM_CLOSE,0,0); return;
     case allId: restoreAll(); return;
     case helpId: showHelp(controller,appIcon,true); return;
+    case reloadId: reloadSettings(); return;
     case pauseId:
         if (paused && !manualPause) return;
         manualPause=!manualPause;
@@ -681,7 +726,7 @@ void menu(MenuOrigin origin,POINT at) {
             returnFocus=true;
         } else if (id==helpId || id==exitId) {
             command(id,nullptr);
-        } else if (id==allId || id==pauseId) {
+        } else if (id==allId || id==pauseId || id==reloadId) {
             command(id,nullptr);
             returnFocus=true;
         } else if (auto* v=find(targetView); !paused && id && v && v->ready() && !v->peeking()) {

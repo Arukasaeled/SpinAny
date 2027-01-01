@@ -3,7 +3,7 @@
 
 namespace spin {
 enum Command : UINT {
-    restoreId=10, exitId=11, allId=12, helpId=13, menuId=14, pauseId=15,
+    restoreId=10, exitId=11, allId=12, helpId=13, menuId=14, pauseId=15, reloadId=16,
     flipId=20, inertiaId, mirrorId, cloneId, splitVId, splitHId,
     cropId, fullId, removeId, cubeId, fanId, detachId, uprightId,
     recentId,pinId,passId,dockBase=40,

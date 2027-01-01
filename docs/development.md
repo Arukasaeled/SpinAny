@@ -52,16 +52,18 @@ powershell -File .\tests\recovery.ps1
 | --- | --- |
 | [`run-headless.ps1`](../tests/run-headless.ps1) | 几何拾取、物理运动、停靠、托盘事件、滚轮目标、保底键和魔方布局准备 |
 | [`guide.ps1`](../tests/guide.ps1) | 暂停提示、键盘导航、DPI 和工作区变化后的边界及焦点 |
-| [`display.ps1`](../tests/display.ps1) | 托盘重试、手动与自动暂停、独占全屏结束后的定时恢复、重力窗口重新落位、菜单失效和显示变化恢复 |
+| [`display.ps1`](../tests/display.ps1) | 托盘重试、配置重载、手动与自动暂停、独占全屏结束后的定时恢复、重力窗口重新落位、菜单失效和显示变化恢复 |
 | [`input.ps1`](../tests/input.ps1) | 投影拖动取消、双击、悬停、模拟 Chromium 命中检查的遮挡滚轮转发和窗口状态恢复 |
 | [`config.ps1`](../tests/config.ps1) | 默认值、组合键、进程排除、完整性级别、字段错误、编码及文件大小上限 |
 | [`recovery.ps1`](../tests/recovery.ps1) | 临时回正、异常退出和应用无响应时的原窗恢复 |
 
-指南、控制器和输入测试运行在独立桌面，恢复测试只使用不可见的测试窗口。它们不会向当前桌面发送输入。
+指南、控制器和输入测试默认运行在独立桌面，恢复测试只使用不可见的测试窗口。它们不会向当前桌面发送输入。配置与控制器测试均在临时目录中读取测试配置。
 
 ### 交互式集成测试
 
-在空闲且未锁定的桌面运行 `powershell -File .\tests\run.ps1`，验证捕获、渲染、Win32、WebView2 和多窗口交互。该命令也会运行核心、输入及恢复测试。需要本机安装 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。首次执行后，`build/tests/fixture.exe` 可供 [`latency.ps1`](../tests/latency.ps1) 和停靠测试使用。
+在空闲且未锁定的桌面运行 `powershell -File .\tests\run.ps1`，验证捕获、渲染、Win32、WebView2 和多窗口交互。该命令也会运行核心、输入及恢复测试。需要本机安装 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
+
+集成测试会调用 `tests/display.ps1 -LiveReload`，使用专用样本验证重新加载配置时保留折扇布局，以及新增排除项时恢复原窗。首次生成 `build/tests/fixture.exe` 后，可单独运行该命令、[`latency.ps1`](../tests/latency.ps1) 或停靠测试。
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 

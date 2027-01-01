@@ -2,22 +2,26 @@
 #include <windows.h>
 #include <shellapi.h>
 #include "ui/menu.h"
+#include "../integration/sample.h"
 namespace {
 QUERY_USER_NOTIFICATION_STATE shellState=QUNS_ACCEPTS_NOTIFICATIONS;
 unsigned registrations{},failures{};
-BOOL testTrayIcon(DWORD message,PNOTIFYICONDATAW) {
+std::wstring notification;
+BOOL testTrayIcon(DWORD message,PNOTIFYICONDATAW data) {
     if (message==NIM_ADD) return ++registrations>failures;
+    if (message==NIM_MODIFY && (data->uFlags&NIF_INFO)) notification=data->szInfo;
     return TRUE;
 }
-bool inspectPause{},sawMenu{},hasPause{};
+UINT inspectCommand{};
+bool sawMenu{},hasCommand{};
 BOOL testTrackPopup(HMENU menu,UINT flags,int x,int y,HWND owner,LPTPMPARAMS params) {
-    if (!inspectPause) return TrackPopupMenuEx(menu,flags,x,y,owner,params);
+    if (!inspectCommand) return TrackPopupMenuEx(menu,flags,x,y,owner,params);
     // TPM_NONOTIFY suppresses WM_INITMENUPOPUP. Inspect the real HMENU at
-    // presentation time and choose its pause command without global input.
+    // presentation time and choose the requested command without global input.
     sawMenu=true;
-    const auto state=GetMenuState(menu,spin::pauseId,MF_BYCOMMAND);
-    hasPause=state!=UINT(-1) && !(state&(MF_DISABLED|MF_GRAYED));
-    return hasPause?spin::pauseId:0;
+    const auto state=GetMenuState(menu,inspectCommand,MF_BYCOMMAND);
+    hasCommand=state!=UINT(-1) && !(state&(MF_DISABLED|MF_GRAYED));
+    return hasCommand?inspectCommand:0;
 }
 HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
     *state=shellState;
@@ -103,23 +107,24 @@ bool verifyPausedControls(HWND app) {
     return stayedInGuide && stayedInPopup && stayedBetweenWindows && !paused;
 }
 
+bool choose(spin::MenuOrigin origin,UINT id,bool expected=true) {
+    sawMenu=hasCommand=false;
+    inspectCommand=id;
+    spin::menu(origin,{40,80});
+    inspectCommand=0;
+    return sawMenu && hasCommand==expected;
+}
+
 bool verifyManualPause(HWND app) {
     using namespace spin;
     const auto toggle=[] { SendMessageW(controller,WM_COMMAND,pauseId,0); };
-    const auto chooseToggle=[](MenuOrigin origin,bool expected) {
-        sawMenu=hasPause=false;
-        inspectPause=true;
-        menu(origin,{40,80});
-        inspectPause=false;
-        return sawMenu && hasPause==expected;
-    };
-    const bool available=chooseToggle(MenuOrigin::Tray,true);
+    const bool available=choose(MenuOrigin::Tray,pauseId);
     foreground(app);
     const bool held=manualPause && paused && wcsstr(icon.szTip,L"暂停");
     shellState=QUNS_RUNNING_D3D_FULL_SCREEN;
     foreground(app);
-    const bool blocked=chooseToggle(MenuOrigin::Guide,true) && !manualPause && paused &&
-        chooseToggle(MenuOrigin::Tray,false);
+    const bool blocked=choose(MenuOrigin::Guide,pauseId) && !manualPause && paused &&
+        choose(MenuOrigin::Tray,pauseId,false);
     shellState=QUNS_ACCEPTS_NOTIFICATIONS;
     foreground(app);
     const bool resumed=!paused && !wcsstr(icon.szTip,L"暂停");
@@ -134,6 +139,33 @@ bool verifyManualPause(HWND app) {
     std::printf("Manual pause menu=%d held=%d, full-screen respected=%d, resumed=%d, independent=%d\n",
         available,held,blocked,resumed,independent);
     return available && held && blocked && resumed && independent && !paused && !manualPause;
+}
+
+bool verifyReload(HWND app) {
+    using namespace spin;
+    // display.ps1 runs this executable beside a private config.json.
+    settings.blacklist={L"display_test.exe"};
+    foreground(app);
+    const bool excludedBefore=paused;
+    showHelp(controller,nullptr,false);
+    const HWND guide=GetWindow(controller,GW_ENABLEDPOPUP);
+    if (!guide || guide==controller) return false;
+    UpdateWindow(guide);
+    notification.clear();
+    const bool reloaded=choose(MenuOrigin::Guide,reloadId);
+    const bool updated=!paused && settings.keys==12 && settings.edgeWidth==160 && !settings.magnetic &&
+        wcsstr(icon.szTip,L"Win+Shift") && notification.find(L"Win + Shift")!=std::wstring::npos;
+    const bool keptGuide=IsWindowVisible(guide) && GetUpdateRect(guide,nullptr,FALSE);
+    hideHelp();
+    command(pauseId,nullptr);
+    const bool manual=choose(MenuOrigin::Tray,reloadId) && manualPause && paused;
+    command(pauseId,nullptr);
+    settings=Settings{};
+    setMouseModifiers(settings.keys);
+    foreground(app);
+    std::printf("Reload after exclusion=%d, menu=%d, new binding and tip=%d, guide=%d, manual pause kept=%d\n",
+        excludedBefore,reloaded,updated,keptGuide,manual);
+    return excludedBefore && reloaded && updated && keptGuide && manual;
 }
 
 bool verifyFullScreenRecovery(HWND app) {
@@ -214,7 +246,40 @@ bool verifyPopupChange(PopupChange change) {
     return armed && notified && inMenu && restored && !timedOut;
 }
 
-bool verify() {
+bool verifyLiveReload() {
+    using namespace spin;
+    Sample sample;
+    if (!sample.launch(false)) return false;
+    const auto style=GetWindowLongW(sample.hwnd,GWL_EXSTYLE);
+    auto* first=add(sample.hwnd);
+    const auto until=GetTickCount64()+4000;
+    while (first && bySource(sample.hwnd)==first && !first->ready() && GetTickCount64()<until) {
+        MsgWaitForMultipleObjects(0,nullptr,FALSE,40,QS_ALLINPUT);
+        MSG message{};
+        while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
+    }
+    bool kept=false,originalVisible=false;
+    if (first && bySource(sample.hwnd)==first && first->ready() && add(nullptr,first)) {
+        arrange(Arrangement::Fan,*first);
+        showPending();
+        const auto cards=layout.cards();
+        SendMessageW(controller,WM_COMMAND,reloadId,0);
+        kept=settings.keys==12 && layout.kind()==Arrangement::Fan && cards.size()==2 &&
+            layout.cards()==cards && cards[0]->visible() && cards[1]->visible() &&
+            GetPropW(sample.hwnd,L"SpinAny.Veil");
+        Settings next=settings;
+        next.blacklist={L"fixture.exe"};
+        applySettings(std::move(next));
+        originalVisible=views.empty() && layout.kind()==Arrangement::Free &&
+            !GetPropW(sample.hwnd,L"SpinAny.Veil") && IsWindowVisible(sample.hwnd) &&
+            GetWindowLongW(sample.hwnd,GWL_EXSTYLE)==style;
+    }
+    restoreAll();
+    std::printf("Live reload kept both fan views=%d, new exclusion restored original=%d\n",kept,originalVisible);
+    return kept && originalVisible;
+}
+
+bool verify(bool live=false) {
     using namespace spin;
     WNDCLASSW wc{};
     wc.hInstance=GetModuleHandleW(nullptr);
@@ -223,23 +288,44 @@ bool verify() {
     if (!RegisterClassW(&wc)) return false;
     controller=CreateWindowW(controlClass,L"SpinAny",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
+    if (live) {
+        wc.lpfnWndProc=planeProc;
+        wc.lpszClassName=overlayClass;
+        if (!controller || !RegisterClassW(&wc)) return false;
+        spare=makeOverlay();
+        const bool ok=spare && verifyLiveReload();
+        if (spare) DestroyWindow(spare);
+        DestroyWindow(controller);
+        return ok;
+    }
     const auto app=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
     if (!controller || !app) return false;
     const bool trayStartup=verifyTrayStartup();
     const bool recoveryControls=verifyPausedControls(app);
     const bool manual=verifyManualPause(app);
+    const bool reloaded=verifyReload(app);
     const bool fullScreenRecovery=verifyFullScreenRecovery(app);
     const bool gravity=verifyGravityWorkArea();
     const bool displayChange=verifyPopupChange(PopupChange::Display);
     const bool viewRemoval=verifyPopupChange(PopupChange::RemoveView);
     DestroyWindow(app);
     DestroyWindow(controller);
-    return trayStartup && recoveryControls && manual && fullScreenRecovery && gravity && displayChange && viewRemoval;
+    return trayStartup && recoveryControls && manual && reloaded && fullScreenRecovery &&
+        gravity && displayChange && viewRemoval;
 }
 }
 
-int main() {
+int wmain(int argc,wchar_t** argv) {
+    if (argc>1 && !wcscmp(argv[1],L"--guard"))
+        return spin::guardMain(wcsstr(GetCommandLineW(),L"--guard "));
+    if (argc==2 && !wcscmp(argv[1],L"--live-reload")) {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return 1;
+        const bool passed=verify(true);
+        RoUninitialize();
+        return passed?0:1;
+    }
     wchar_t name[64]{};
     swprintf_s(name,L"SpinAny.DisplayTest.%lu",GetCurrentProcessId());
     HDESK desktop{};
@@ -247,8 +333,11 @@ int main() {
     std::thread driver([&] {
         desktop=CreateDesktopW(name,nullptr,nullptr,0,
             DESKTOP_CREATEWINDOW|DESKTOP_READOBJECTS|DESKTOP_WRITEOBJECTS,nullptr);
-        if (desktop) passed=verify();
-        else std::printf("Could not create private test desktop (%lu).\n",GetLastError());
+        if (!desktop) std::printf("Could not create private test desktop (%lu).\n",GetLastError());
+        else if (SUCCEEDED(RoInitialize(RO_INIT_MULTITHREADED))) {
+            passed=verify();
+            RoUninitialize();
+        }
     });
     driver.join();
     if (desktop) CloseDesktop(desktop);

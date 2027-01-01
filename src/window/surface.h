@@ -120,6 +120,7 @@ public:
     void zoom(int delta);
     void tick(double dt, POINT cursor, bool over, bool chord);
     void wakeGravity() { if (motion_.effect()==Effect::Gravity) motion_.wake(); }
+    void wakeShutter() { if (motion_.effect()==Effect::Shutter) motion_.wake(); }
     void collide(Surface& other);
     bool mouse(UINT message, WPARAM keys, POINT p, DWORD time);
     void leave();

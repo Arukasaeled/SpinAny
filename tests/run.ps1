@@ -40,3 +40,5 @@ if (Needs-Build 'build\tests\sandbox_test.exe' ($objects + @('tests\integration\
 }
 & .\build\tests\sandbox_test.exe
 if ($LASTEXITCODE) { throw 'Sandbox window tests failed.' }
+
+& "$PSScriptRoot\display.ps1" -LiveReload

@@ -214,12 +214,16 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
 }
 } // namespace
 
+void refreshHelp() {
+    if (help) InvalidateRect(help,nullptr,FALSE);
+}
+
 void setHelpState(GuideState state) {
     if (guideState==state) return;
     guideState=state;
     if (help) {
         SetWindowTextW(help,guideTitle());
-        InvalidateRect(help,nullptr,FALSE);
+        refreshHelp();
     }
 }
 

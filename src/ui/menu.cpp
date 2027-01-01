@@ -123,6 +123,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
         separator(m);
         if (mode==MenuMode::General) item(m,pauseId,L"暂停手势并显示原窗");
         if (mode==MenuMode::ManualPause) item(m,pauseId,L"继续手势");
+        if (mode!=MenuMode::View) item(m,reloadId,L"重新加载配置");
         item(m,helpId,L"操作指南");
         item(m,exitId,L"退出并全部恢复\tCtrl+Alt+End");
         if (!active) SetMenuDefaultItem(m,helpId,FALSE);
