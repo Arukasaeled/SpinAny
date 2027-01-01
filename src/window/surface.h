@@ -6,6 +6,7 @@
 #include "veil.h"
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace spin {
 
@@ -36,6 +37,8 @@ class Surface {
     bool shown_{}, dirty_{}, paintOnly_{}, grouped_{}, fitted_{}, reversed_{};
     bool cropping_{}, selecting_{}, backClick_{};
     bool rectangular_{};
+    std::vector<Point> outlinePoints_;
+    std::vector<POINT> regionPoints_;
     bool copy_{},pinned_{},passthrough_{},transparent_{};
     int opacity_=100;
     double elapsed_{};

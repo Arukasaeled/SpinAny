@@ -63,7 +63,14 @@ static void verifyMesh(const Plane& plane, size_t faces, size_t edges) {
     const Bounds b = plane.bounds();
     const Bounds vp{b.left+7,b.top-2,b.right+39,b.bottom+17};
     const auto outline = plane.outline();
+    std::vector<Point> reused{{-1,-1}};
+    plane.outline(reused);
     CHECK(outline.size()==edges);
+    CHECK(reused.size()==outline.size());
+    for (size_t i=0; i<outline.size(); ++i) CHECK(near(reused[i],outline[i]));
+    const auto* storage=reused.data();
+    plane.outline(reused);
+    CHECK(reused.data()==storage);
     for (auto p : outline)
         CHECK(p.x>=b.left && p.x<=b.right && p.y>=b.top && p.y<=b.bottom);
 

@@ -246,9 +246,11 @@ bool Surface::layout(const Plane& flat, Bounds vp) {
         if (!rectangular_ && !SetWindowRgn(overlay_,nullptr,FALSE)) return false;
         rectangular_=true;
     } else {
-        std::vector<POINT> points;
-        for (auto v:flat.outline()) points.push_back({std::lround(v.x)-vp.left,std::lround(v.y)-vp.top});
-        HRGN shape=CreatePolygonRgn(points.data(),int(points.size()),WINDING);
+        flat.outline(outlinePoints_);
+        regionPoints_.clear();
+        for (auto v:outlinePoints_)
+            regionPoints_.push_back({std::lround(v.x)-vp.left,std::lround(v.y)-vp.top});
+        HRGN shape=CreatePolygonRgn(regionPoints_.data(),int(regionPoints_.size()),WINDING);
         if (!shape || !SetWindowRgn(overlay_,shape,FALSE)) {
             if (shape) DeleteObject(shape);
             return false;

@@ -199,15 +199,23 @@ public:
         return grid_.empty() && right_.y==0 && down_.x==0 && right_.z==0 && down_.z==0;
     }
 
-    std::vector<Point> outline() const {
-        if (grid_.empty()) return {project({0,0}),project({1,0}),project({1,1}),project({0,1})};
-        std::vector<Point> points;
+    void outline(std::vector<Point>& points) const {
+        points.clear();
+        if (grid_.empty()) {
+            points.reserve(corners.size());
+            for (Point uv : corners) points.push_back(project(uv));
+            return;
+        }
         points.reserve(2*(cols_+rows_));
         auto add = [&](int x, int y) { points.push_back(grid_[y*(cols_+1)+x].screen); };
         for (int x=0; x<cols_; ++x) add(x,0);
         for (int y=0; y<rows_; ++y) add(cols_,y);
         for (int x=cols_; x>0; --x) add(x,rows_);
         for (int y=rows_; y>0; --y) add(0,y);
+    }
+    std::vector<Point> outline() const {
+        std::vector<Point> points;
+        outline(points);
         return points;
     }
 
