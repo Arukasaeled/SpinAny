@@ -37,8 +37,9 @@ $headers = @{
 $headers.surface += $headers.motion
 $headers.layout = $headers.surface + @('src\scene\layout.h','src\scene\cube_faces.h')
 $headers.menu = $headers.layout + 'src\ui\menu.h'
-# Keep motion.cpp's private config.h dependency out of surface and layout.
+# Settings affect gesture motion and both layout zoom modes, without leaking into surface dependencies.
 $headers.motion += $headers.config
+$headers.layout += $headers.config
 $headers.help += @('src\app\system.h','src\app\config.h')
 $headers.menu += 'src\app\config.h'
 $headers.main = @('src\ui\hint.h','src\app\system.h','src\input\dock_hover.h','src\ui\tray.h') + $headers.menu + $headers.help + $headers.mouse

@@ -1,5 +1,6 @@
 #include "layout.h"
 #include "cube_faces.h"
+#include "app/config.h"
 #include <numbers>
 
 namespace spin {
@@ -168,7 +169,7 @@ void Layout::drag(POINT p) {
     project();
 }
 bool Layout::zoom(int delta) {
-    const double next=std::clamp(pose_.scale*std::pow(1.12,delta/120.),.25,2.);
+    const double next=std::clamp(pose_.scale*settings.zoomMultiplier(delta),.25,2.);
     if (next==pose_.scale) return false;
     pose_.scale=next;
     project();

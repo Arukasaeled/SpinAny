@@ -1,5 +1,6 @@
 // Real WGC/DComp HWNDs, only on the two fixtures created by this process.
 #include "scene/layout.h"
+#include "app/config.h"
 #include "sample.h"
 #include <dwmapi.h>
 #include <roapi.h>
@@ -217,6 +218,28 @@ bool run(bool boundsOnly=false) {
     std::puts("An exact 180-degree flip kept the default rectangular input region.");
     tile.flip();
     REQUIRE(settle(tile) && !tile.motion().back());
+    for (int i=3;i<6;++i) REQUIRE(SUCCEEDED(cards[i]->share(*cards[i%2])));
+    Layout zoomGroup;
+    zoomGroup.start(Arrangement::Cube,cards);
+    const auto width=[](Surface& view) {
+        const auto box=view.plane().bounds();
+        return box.right-box.left;
+    };
+    const int unzoomed=width(one),previousZoom=settings.zoomPercent;
+    settings.zoomPercent=20;
+    REQUIRE(zoomGroup.zoom(120));
+    const int increased=width(one);
+    REQUIRE(zoomGroup.zoom(-120));
+    const int restored=width(one);
+    settings.zoomPercent=previousZoom;
+    const double ratio=double(increased)/unzoomed;
+    REQUIRE(std::abs(ratio-1.2)<.025 && std::abs(restored-unzoomed)<=1);
+    zoomGroup.clear();
+    for (int i=3;i<6;++i) cards[i]->close();
+    for (Surface* view:{&one,&two,&tile})
+        if (view->dirty()) REQUIRE(SUCCEEDED(view->refresh(false)));
+    REQUIRE(pump(80));
+    std::puts("Cube zoom followed the configured wheel percentage and returned to its original scale.");
     if (boundsOnly) return true;
     tracked=nullptr;
     int both=0;
