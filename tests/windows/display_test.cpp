@@ -6,6 +6,14 @@
 namespace {
 QUERY_USER_NOTIFICATION_STATE shellState=QUNS_ACCEPTS_NOTIFICATIONS;
 unsigned registrations{},failures{};
+ULONGLONG hintTime=1000;
+unsigned hintPositions{};
+HWND hintWindow{};
+BOOL positionHint(HWND window,HWND after,int x,int y,int width,int height,UINT flags) {
+    hintWindow=window;
+    ++hintPositions;
+    return SetWindowPos(window,after,x,y,width,height,flags);
+}
 std::wstring notification;
 BOOL testTrayIcon(DWORD message,PNOTIFYICONDATAW data) {
     if (message==NIM_ADD) return ++registrations>failures;
@@ -28,6 +36,11 @@ HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
     return S_OK;
 }
 }
+#define GetTickCount64() hintTime
+#define SetWindowPos positionHint
+#include "ui/hint.h"
+#undef SetWindowPos
+#undef GetTickCount64
 #define TrackPopupMenuEx testTrackPopup
 #include "ui/menu.cpp"
 #undef TrackPopupMenuEx
@@ -63,6 +76,42 @@ void CALLBACK cancelPopup(HWND hwnd,UINT,UINT_PTR id,DWORD) {
     KillTimer(hwnd,id);
     timedOut=true;
     EndMenu();
+}
+
+bool verifyHints(HWND app) {
+    using namespace spin;
+    Hint preview;
+    Surface panel(app);
+    preview.angle(panel,Gesture::Roll);
+    BYTE initial{},released{};
+    const bool started=hintWindow && GetLayeredWindowAttributes(hintWindow,nullptr,&initial,nullptr);
+    hintTime+=16;
+    preview.release();
+    hintTime+=16;
+    preview.fade();
+    const bool smooth=started && GetLayeredWindowAttributes(hintWindow,nullptr,&released,nullptr) &&
+        released>0 && released<initial;
+    hintTime+=120;
+    preview.fade();
+    const bool hidden=!IsWindowVisible(hintWindow);
+
+    constexpr Bounds area{0,0,300,200};
+    hintPositions=0;
+    for (int i=0;i<100;++i) {
+        preview.preview(area,0,112);
+        hintTime+=4;
+    }
+    const unsigned stationary=hintPositions;
+    preview.preview(area,1,96);
+    RECT r{};
+    const bool moved=GetWindowRect(hintWindow,&r) && r.left==204 && r.right==300;
+    preview.hide();
+    preview.preview(area,1,96);
+    const bool visible=IsWindowVisible(hintWindow)!=FALSE;
+    preview.close();
+    std::printf("Angle fade %u -> %u, stationary preview placements=%u, moved=%d, shown again=%d\n",
+        unsigned(initial),unsigned(released),stationary,moved,visible);
+    return smooth && hidden && stationary==1 && moved && visible;
 }
 
 bool verifyTrayStartup() {
@@ -301,6 +350,7 @@ bool verify(bool live=false) {
     const auto app=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
         nullptr,nullptr,wc.hInstance,nullptr);
     if (!controller || !app) return false;
+    const bool hints=verifyHints(app);
     const bool trayStartup=verifyTrayStartup();
     const bool recoveryControls=verifyPausedControls(app);
     const bool manual=verifyManualPause(app);
@@ -311,7 +361,7 @@ bool verify(bool live=false) {
     const bool viewRemoval=verifyPopupChange(PopupChange::RemoveView);
     DestroyWindow(app);
     DestroyWindow(controller);
-    return trayStartup && recoveryControls && manual && reloaded && fullScreenRecovery &&
+    return hints && trayStartup && recoveryControls && manual && reloaded && fullScreenRecovery &&
         gravity && displayChange && viewRemoval;
 }
 }

@@ -7,6 +7,8 @@ class Hint {
     HWND hwnd{};
     std::wstring label;
     ULONGLONG start{},released{};
+    BYTE opacity{},releaseOpacity{};
+    Bounds position{};
     static LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         if (msg==WM_PAINT) {
             PAINTSTRUCT ps{};
@@ -45,7 +47,10 @@ class Hint {
         released=0;
         if (label!=text) { label=text; SetWindowTextW(hwnd,text); InvalidateRect(hwnd,nullptr,FALSE); }
         fade();
-        SetWindowPos(hwnd,HWND_TOPMOST,b.left,b.top,b.right-b.left,b.bottom-b.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        if (b.left==position.left && b.top==position.top && b.right==position.right &&
+            b.bottom==position.bottom && IsWindowVisible(hwnd)) return;
+        if (SetWindowPos(hwnd,HWND_TOPMOST,b.left,b.top,b.right-b.left,b.bottom-b.top,
+                         SWP_NOACTIVATE|SWP_SHOWWINDOW)) position=b;
     }
 public:
     void preview(Bounds b,int edge,int width) {
@@ -73,7 +78,11 @@ public:
     }
     void release() {
         if (label.empty()) hide();
-        else if (start && !released) released=GetTickCount64();
+        else if (start && !released) {
+            // A short drag can end before the fade-in reaches full opacity.
+            releaseOpacity=opacity;
+            released=GetTickCount64();
+        }
     }
     bool fading() const { return start && (released || GetTickCount64()-start<100); }
     void fade() {
@@ -81,7 +90,8 @@ public:
         auto now=GetTickCount64();
         if (released && now-released>=120) { hide(); return; }
         auto t=released?1.-(now-released)/120.:std::min(1.,(now-start+12)/90.);
-        SetLayeredWindowAttributes(hwnd,0,BYTE((label.empty()?80:212)*t),LWA_ALPHA);
+        const BYTE next=BYTE((released?releaseOpacity:label.empty()?80:212)*t);
+        if (next!=opacity && SetLayeredWindowAttributes(hwnd,0,next,LWA_ALPHA)) opacity=next;
     }
     void close() { if (hwnd) DestroyWindow(hwnd); }
 };
