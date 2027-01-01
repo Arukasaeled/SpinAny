@@ -169,14 +169,14 @@ bool verifyManualPause(HWND app) {
     const auto toggle=[] { SendMessageW(controller,WM_COMMAND,pauseId,0); };
     const bool available=choose(MenuOrigin::Tray,pauseId);
     foreground(app);
-    const bool held=manualPause && paused && wcsstr(icon.szTip,L"暂停");
+    const bool held=manualPause && paused && wcsstr(icon.szTip,productLabel) && wcsstr(icon.szTip,L"暂停");
     shellState=QUNS_RUNNING_D3D_FULL_SCREEN;
     foreground(app);
     const bool blocked=choose(MenuOrigin::Guide,pauseId) && !manualPause && paused &&
         choose(MenuOrigin::Tray,pauseId,false);
     shellState=QUNS_ACCEPTS_NOTIFICATIONS;
     foreground(app);
-    const bool resumed=!paused && !wcsstr(icon.szTip,L"暂停");
+    const bool resumed=!paused && wcsstr(icon.szTip,productLabel) && !wcsstr(icon.szTip,L"暂停");
     toggle();
     settings.blacklist={L"display_test.exe"};
     foreground(app);

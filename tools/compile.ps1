@@ -9,6 +9,21 @@ function Needs-Build($out, $deps) {
     return $false
 }
 
+function Write-SpinVersionHeader {
+    if (Needs-Build 'build\obj\spinany_version.h' @('VERSION','tools\compile.ps1')) {
+        $version = (Get-Content -Raw -LiteralPath 'VERSION').Trim()
+        if ($version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') {
+            throw 'VERSION must contain a version in major.minor.patch form.'
+        }
+        $versionParts = @($version.Split('.') | ForEach-Object { [int]$_ })
+        if ($versionParts | Where-Object { $_ -gt 65535 }) { throw 'VERSION fields cannot exceed 65535.' }
+        Set-Content -LiteralPath 'build\obj\spinany_version.h' -Encoding Ascii -Value @(
+            "#define SPINANY_VERSION_NUM $($versionParts -join ','),0"
+            "#define SPINANY_VERSION_TEXT `"$version`""
+        )
+    }
+}
+
 $headers = @{
     config = @('src\app\config.h')
     capture = @('src\graphics\capture.h')
@@ -16,7 +31,7 @@ $headers = @{
     veil = @('src\window\veil.h')
     motion = @('src\scene\motion.h','src\scene\cloth.h','src\scene\plane.h')
     surface = @('src\window\surface.h','src\input\input.h','src\graphics\render.h','src\graphics\capture.h','src\window\veil.h')
-    help = @('src\ui\help.h')
+    help = @('src\ui\help.h','build\obj\spinany_version.h')
     mouse = @('src\input\mouse.h','src\input\safety_keys.h','src\input\wheel_target.h')
 }
 $headers.surface += $headers.motion

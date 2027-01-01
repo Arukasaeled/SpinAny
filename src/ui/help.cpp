@@ -12,10 +12,10 @@ HWND help{};
 HFONT body{};
 GuideState guideState{};
 
-const wchar_t* guideTitle() {
-    if (guideState==GuideState::ManualPause) return L"SpinAny  ·  手势已暂停";
-    if (guideState==GuideState::AutoPause) return L"SpinAny  ·  手势已自动暂停";
-    return L"SpinAny  ·  操作指南";
+std::wstring guideTitle() {
+    const auto title=guideState==GuideState::ManualPause?L"手势已暂停":
+        guideState==GuideState::AutoPause?L"手势已自动暂停":L"操作指南";
+    return std::wstring(productLabel)+L"  ·  "+title;
 }
 
 void placeGuide(HWND window,UINT dpi,const RECT& work,const RECT* suggested=nullptr) {
@@ -222,7 +222,7 @@ void setHelpState(GuideState state) {
     if (guideState==state) return;
     guideState=state;
     if (help) {
-        SetWindowTextW(help,guideTitle());
+        SetWindowTextW(help,guideTitle().c_str());
         refreshHelp();
     }
 }
@@ -242,7 +242,7 @@ void showHelp(HWND owner, HICON icon, bool activate) {
         monitor.cbSize = sizeof(monitor);
         const bool found=GetMonitorInfoW(MonitorFromPoint(cursor,MONITOR_DEFAULTTOPRIMARY),&monitor)!=FALSE;
         const auto& work = monitor.rcWork;
-        help = CreateWindowExW(exStyle, className, guideTitle(), style, work.left, work.top,
+        help = CreateWindowExW(exStyle, className, guideTitle().c_str(), style, work.left, work.top,
                                width, height, owner, nullptr, wc.hInstance, nullptr);
         if (!help) return;
         SendMessageW(help,WM_SETTINGCHANGE,0,0);

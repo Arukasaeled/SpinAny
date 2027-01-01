@@ -16,7 +16,7 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 | [`docs/`](./) | 使用手册、开发索引和产品图 |
 | [`build.ps1`](../build.ps1) | Windows x64 构建入口 |
 | `build/` | 本地生成目录。暂存版为 `SpinAny.exe`，`obj/` 保存目标文件、着色器头文件和版本资源，`tests/` 保存测试程序，`websdk/` 缓存 WebView2 SDK |
-| [`VERSION`](../VERSION) | EXE 的文件版本和产品版本 |
+| [`VERSION`](../VERSION) | EXE 的文件版本、产品版本以及托盘和指南显示的版本号 |
 | [`config.example.json`](../config.example.json) | 可选配置样例 |
 
 ## 源码入口

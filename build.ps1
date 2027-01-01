@@ -9,24 +9,17 @@ foreach ($shader in 'vs','ps') {
 }
 
 $modules = @('graphics\capture','graphics\render','window\veil','scene\motion','window\surface','scene\layout')
-if (!$CoreOnly) { $modules += 'app\config','ui\help','input\mouse','ui\menu','app\main' }
+if (!$CoreOnly) {
+    Write-SpinVersionHeader
+    $modules += 'app\config','ui\help','input\mouse','ui\menu','app\main'
+}
 $objects = @()
 foreach ($module in $modules) {
     Invoke-SpinCompile $module
     $objects += "build\obj\$(Split-Path -Leaf $module).obj"
 }
 if (!$CoreOnly) {
-    if (Needs-Build 'build\obj\SpinAny.res' @('src\ui\SpinAny.rc','src\ui\SpinAny.ico','VERSION','build.ps1')) {
-        $version = (Get-Content -Raw -LiteralPath 'VERSION').Trim()
-        if ($version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') {
-            throw 'VERSION must contain a version in major.minor.patch form.'
-        }
-        $versionParts = @($version.Split('.') | ForEach-Object { [int]$_ })
-        if ($versionParts | Where-Object { $_ -gt 65535 }) { throw 'VERSION fields cannot exceed 65535.' }
-        Set-Content -LiteralPath 'build\obj\spinany_version.h' -Encoding Ascii -Value @(
-            "#define SPINANY_VERSION_NUM $($versionParts -join ','),0"
-            "#define SPINANY_VERSION_TEXT `"$version`""
-        )
+    if (Needs-Build 'build\obj\SpinAny.res' @('src\ui\SpinAny.rc','src\ui\SpinAny.ico','build\obj\spinany_version.h','build.ps1')) {
         & rc.exe /nologo /Isrc\ui /Ibuild\obj /fobuild\obj\SpinAny.res src\ui\SpinAny.rc
         if ($LASTEXITCODE) { throw 'Resource compilation failed' }
     }

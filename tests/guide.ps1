@@ -1,4 +1,5 @@
 . "$PSScriptRoot\..\tools\compile.ps1"
+Write-SpinVersionHeader
 Invoke-SpinCompile 'ui\help'
 
 if (Needs-Build 'build\tests\guide_test.exe' @('tests\windows\guide_test.cpp','build\obj\help.obj')) {

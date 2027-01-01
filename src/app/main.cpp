@@ -69,8 +69,8 @@ struct Drag {
 } drag;
 
 void setTrayTip() {
-    const auto tip=paused ? L"SpinAny  ·  手势已暂停  ·  右击查看菜单" :
-        L"SpinAny  ·  "+settings.modifier()+L" 轻点右键打开菜单  ·  单击查看指南";
+    const auto tip=std::wstring(productLabel)+L"  ·  "+(paused ? L"手势已暂停  ·  右击查看菜单" :
+        settings.modifier()+L" 轻点右键打开菜单  ·  单击查看指南");
     wcsncpy_s(icon.szTip,tip.c_str(),_TRUNCATE);
 }
 
