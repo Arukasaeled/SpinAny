@@ -210,15 +210,15 @@ void Motion::dockAt(Bounds work,int edge) {
     returnCard(false);
 }
 
-void Motion::shutter(double dt,Bounds work,bool over,bool inhibit) {
+void Motion::shutter(double dt,Bounds work,bool over,bool inhibit,bool wasAwake) {
     // The current hit can still refer to the card's old position.
-    inhibit|=work.left!=monitor_.left || work.top!=monitor_.top ||
-             work.right!=monitor_.right || work.bottom!=monitor_.bottom;
+    const bool relocated=work.left!=monitor_.left || work.top!=monitor_.top ||
+                         work.right!=monitor_.right || work.bottom!=monitor_.bottom;
     monitor_=work;
     // The controller tracks the pointer across both native and projected views.
     if (dock_==Dock::Expanded) return;
     if (!over && dock_==Dock::Docked) blocked_=false;
-    over=over && !inhibit;
+    over=over && !inhibit && !relocated;
     const double hover=settings.hoverMs*.001;
     if (dock_==Dock::Docked && over && !blocked_) {
         // The prior polling interval was spent outside or partly outside.
@@ -229,6 +229,9 @@ void Motion::shutter(double dt,Bounds work,bool over,bool inhibit) {
         progress_=0;
     }
     if (dock_==Dock::Peeking && !over) returnCard(false);
+    // Still poll for hover, but reuse the settled placement until a resize,
+    // zoom, work-area change or new animation invalidates it.
+    if (dock_==Dock::Docked && !wasAwake && !relocated) return;
     const bool vertical=edge_<2,first=edge_%2==0;
     const double w=work.right-work.left,h=work.bottom-work.top;
     const bool expanding=dock_==Dock::Expanding,peek=dock_==Dock::Peeking;
@@ -322,7 +325,7 @@ bool Motion::tick(double seconds,Bounds work,Point cursor,bool over,bool chord) 
     const auto old=place;
     const double oldFold=fold_;
     const auto oldDock=dock_;
-    awake_=false;
+    const bool wasAwake=std::exchange(awake_,false);
     if (gesture_==Gesture::None) {
         auto tween=[&](double& x,double from,double goal,double& time) {
             if (time>=1) return;
@@ -353,7 +356,7 @@ bool Motion::tick(double seconds,Bounds work,Point cursor,bool over,bool chord) 
         holdPin();
     }
     if (effect_==Effect::Shutter) {
-        shutter(dt,work,over,chord);
+        shutter(dt,work,over,chord,wasAwake);
     } else if (effect_==Effect::Sun && !chord) {
         const double dx=(cursor.x-c.x)/std::max(320.,size.x*place.pose.scale);
         const double dy=(cursor.y-c.y)/std::max(240.,size.y*place.pose.scale);

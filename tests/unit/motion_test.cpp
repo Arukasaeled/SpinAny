@@ -265,6 +265,18 @@ void dockWorkArea() {
         card.dockAt(work,edge);
         CHECK(settle(card) && card.dock()==Dock::Docked);
 
+        // Idle hover polls must not prevent a stationary card from reacting
+        // to new source dimensions or wheel input.
+        for (int i=0;i<5;++i) CHECK(!card.tick(dt,work,{},false,false));
+        const auto original=card.place.pose.scale;
+        card.zoom(-240); // Two notches clear the width cap on every edge.
+        CHECK(card.tick(dt,work,{},false,false));
+        CHECK(card.place.pose.scale<original && !card.awake());
+        const auto zoomed=card.place.pose.scale;
+        card.resize({1100,750});
+        CHECK(card.tick(dt,work,{},false,false));
+        CHECK(card.place.pose.scale<zoomed && !card.awake());
+
         // Move the taskbar to the edge where the card is already docked.
         auto changed=work;
         if (edge==0) changed.left+=80;
