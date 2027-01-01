@@ -189,8 +189,8 @@ bool run(bool boundsOnly=false) {
             boundsBefore.right==boundsAfter.right && boundsBefore.bottom==boundsAfter.bottom);
     const auto unchangedBoundsResult=tile.refresh(false);
     const bool gotMovedBounds=GetWindowRect(tracked,&moved)!=FALSE;
-    REQUIRE(unchangedBoundsResult==S_OK && gotMovedBounds && EqualRect(&initial,&moved));
-    std::puts("A subpixel move kept the overlay in its existing integer rectangle.");
+    REQUIRE(unchangedBoundsResult==S_OK && !placements && gotMovedBounds && EqualRect(&initial,&moved));
+    std::puts("A subpixel move reused the unchanged region and window rectangle.");
     tile.offset({-.51,-.51});
     REQUIRE(tile.refresh(false)==S_OK);
     if (boundsOnly) return true;

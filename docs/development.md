@@ -52,7 +52,7 @@ powershell -File .\tests\recovery.ps1
 | --- | --- |
 | [`run-headless.ps1`](../tests/run-headless.ps1) | 几何拾取、物理运动、停靠、托盘事件、滚轮目标、保底键和魔方布局准备 |
 | [`latency.ps1`](../tests/latency.ps1) | 在真实桌面样本上分开测量手势处理与绘制提交耗时，不代表输入到显示延迟 |
-| [`bounds.ps1`](../tests/bounds.ps1) | 在专用窗口样本中验证亚像素移动后的投影与窗口整数边界 |
+| [`bounds.ps1`](../tests/bounds.ps1) | 在专用窗口样本中验证亚像素移动时复用投影区域与窗口整数边界 |
 | [`guide.ps1`](../tests/guide.ps1) | 暂停提示、键盘导航、DPI 和工作区变化后的边界及焦点 |
 | [`display.ps1`](../tests/display.ps1) | 托盘重试、配置重载、手动与自动暂停、独占全屏结束后的定时恢复、重力窗口重新落位、菜单失效和显示变化恢复 |
 | [`input.ps1`](../tests/input.ps1) | 投影拖动取消、双击、悬停、模拟 Chromium 命中检查的遮挡滚轮转发和窗口状态恢复 |

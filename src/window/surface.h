@@ -39,6 +39,7 @@ class Surface {
     bool rectangular_{};
     std::vector<Point> outlinePoints_;
     std::vector<POINT> regionPoints_;
+    std::vector<POINT> appliedRegionPoints_;
     Bounds overlayBounds_{};
     bool overlayBoundsValid_{};
     bool copy_{},pinned_{},passthrough_{},transparent_{};

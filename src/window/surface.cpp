@@ -10,6 +10,11 @@ constexpr UINT moveFlags=SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_NORED
 bool sameBounds(Bounds a,Bounds b) {
     return a.left==b.left && a.top==b.top && a.right==b.right && a.bottom==b.bottom;
 }
+bool samePoints(const std::vector<POINT>& a,const std::vector<POINT>& b) {
+    return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),[](POINT x,POINT y) {
+        return x.x==y.x && x.y==y.y;
+    });
+}
 Point midpoint(RECT r) { return {(r.left+r.right)*.5,(r.top+r.bottom)*.5}; }
 RECT sourceRect(HWND window,int w,int h) {
     RECT raw{},frame{};
@@ -247,17 +252,23 @@ bool Surface::layout(const Plane& flat, Bounds vp) {
     // The default hit rectangle follows a resize for free. Clear any polygon
     // left by a previous rotation or a previous user of the spare HWND.
     if (flat.rectangular()) {
-        if (!rectangular_ && !SetWindowRgn(overlay_,nullptr,FALSE)) return false;
+        if (!rectangular_) {
+            if (!SetWindowRgn(overlay_,nullptr,FALSE)) return false;
+            appliedRegionPoints_.clear();
+        }
         rectangular_=true;
     } else {
         flat.outline(outlinePoints_);
         regionPoints_.clear();
         for (auto v:outlinePoints_)
             regionPoints_.push_back({std::lround(v.x)-vp.left,std::lround(v.y)-vp.top});
-        HRGN shape=CreatePolygonRgn(regionPoints_.data(),int(regionPoints_.size()),WINDING);
-        if (!shape || !SetWindowRgn(overlay_,shape,FALSE)) {
-            if (shape) DeleteObject(shape);
-            return false;
+        if (!samePoints(regionPoints_,appliedRegionPoints_)) {
+            HRGN shape=CreatePolygonRgn(regionPoints_.data(),int(regionPoints_.size()),WINDING);
+            if (!shape || !SetWindowRgn(overlay_,shape,FALSE)) {
+                if (shape) DeleteObject(shape);
+                return false;
+            }
+            appliedRegionPoints_=regionPoints_;
         }
         rectangular_=false;
     }
