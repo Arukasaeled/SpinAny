@@ -29,7 +29,9 @@
 
 在目标窗口上按住 **Ctrl + Alt**，轻点右键打开玩法菜单。按 **Ctrl + Alt + End** 恢复全部窗口并退出。
 
-想临时操作一个原窗，按住 **Ctrl + Alt + 空格**，松开空格后恢复变换。想一起暂停所有窗口，源码版还支持从托盘菜单选择「暂停手势并显示原窗」，保留布局。
+想临时操作一个原窗，按住 **Ctrl + Alt + 空格**，松开空格后恢复变换。从 [v0.1.1](https://github.com/Arukasaeled/SpinAny/releases/tag/v0.1.1) 起，右击托盘图标选择「暂停手势并显示原窗」可以保留所有窗口的布局，选择「继续手势」即可恢复投影。
+
+查看 [v0.1.1 使用手册](https://github.com/Arukasaeled/SpinAny/blob/v0.1.1/docs/guide.md)了解该版本的操作。开发中的功能记录在[主分支手册](docs/guide.md)。
 
 ## 从源码运行
 
