@@ -91,13 +91,7 @@ void draw(HWND hwnd, HDC dc) {
     SetDCBrushColor(dc,contrast?accent:RGB(224,244,255)); Polygon(dc,edge,4);
 
     block(highlight,24,91,376,68,13);
-    std::wstring keys;
-    constexpr const wchar_t* keyNames[]{L"Ctrl",L"Alt",L"Win",L"Shift",L"CapsLock",L"XButton1",L"XButton2"};
-    for (unsigned i=0;i<ARRAYSIZE(keyNames);++i) {
-        if (!(settings.keys&(1u<<i))) continue;
-        if (!keys.empty()) keys+=L" + ";
-        keys+=keyNames[i];
-    }
+    const auto keys=settings.modifier(L" + ");
     SelectObject(dc,key);
     SetTextColor(dc,accent);
     constexpr UINT keyFormat=DT_WORDBREAK|DT_NOPREFIX;

@@ -75,7 +75,7 @@ bool addTray() {
     icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP;
     icon.uCallbackMessage=trayEvent;
     icon.hIcon=appIcon;
-    wcsncpy_s(icon.szTip,(L"SpinAny  ·  "+settings.modifier+L" 轻点右键打开菜单  ·  单击查看指南").c_str(),_TRUNCATE);
+    wcsncpy_s(icon.szTip,(L"SpinAny  ·  "+settings.modifier()+L" 轻点右键打开菜单  ·  单击查看指南").c_str(),_TRUNCATE);
     if (!Shell_NotifyIconW(NIM_ADD,&icon)) return false;
     icon.uVersion=NOTIFYICON_VERSION_4;
     trayVersion4=Shell_NotifyIconW(NIM_SETVERSION,&icon)!=FALSE;

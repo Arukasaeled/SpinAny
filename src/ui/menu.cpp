@@ -46,7 +46,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
     } else if (active) {
         item(m,0,name(*selected).c_str(),false,false);
     } else {
-        item(m,0,views.empty()?(L"在窗口上按 "+settings.modifier+L" 轻点右键").c_str():L"正在接入或临时回正",false,false);
+        item(m,0,views.empty()?(L"在窗口上按 "+settings.modifier()+L" 轻点右键").c_str():L"正在接入或临时回正",false,false);
     }
     if (!recovery && std::any_of(views.begin(),views.end(),[&](Surface* v){
         return v!=selected && v->ready() && !v->peeking();
@@ -101,7 +101,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
             CheckMenuRadioItem(lab,0,UINT(Effect::Shy),motion.inertia?1:selected->shutter()?0:UINT(effect),MF_BYPOSITION);
             sub(m,lab,L"物理与实验玩法");
         } else {
-            const auto hint=settings.modifier+(layout==Arrangement::Cube ?
+            const auto hint=settings.modifier()+(layout==Arrangement::Cube ?
                 L" + 右拖旋转 / 中拖移动 / 滚轮缩放" : L" + 左拖开合与旋转 / 中拖移动 / 滚轮缩放");
             item(m,0,hint.c_str(),false,false);
             if (layout==Arrangement::Fan) item(m,0,L"松开组合键，单击任意一面置前",false,false);

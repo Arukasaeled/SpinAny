@@ -33,7 +33,7 @@
 
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |
-| modifier | Ctrl+Alt | 用 + 组合 Ctrl、Alt、Win、Shift、CapsLock、XButton1、XButton2。选中 CapsLock 或侧键后该键专用于手势，正常旁路时除外 |
+| modifier | Ctrl+Alt | 用 + 组合 Ctrl、Alt、Win、Shift、CapsLock、XButton1、XButton2。键名不区分大小写，允许加号两边有空格，重复键只算一次。例如 `"win + shift"`。选中 CapsLock 或侧键后该键专用于手势，正常旁路时除外 |
 | centerMove | true | 改为 false 可恢复整窗左键旋转 |
 | magnetic | true | 移动时自动吸附 |
 | hoverMs | 150 | 悬停 80～2000 毫秒后展开 |

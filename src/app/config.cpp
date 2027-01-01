@@ -5,6 +5,29 @@
 #include <algorithm>
 
 namespace spin {
+namespace {
+unsigned modifierKeys(const std::wstring& text) {
+    if (text.find(L'\0')!=std::wstring::npos) return 0;
+    constexpr auto& names=Settings::keyNames;
+    unsigned keys=0;
+    size_t start=0;
+    for (;;) {
+        const auto end=text.find(L'+',start);
+        auto name=text.substr(start,end-start);
+        const auto first=name.find_first_not_of(L" \t");
+        if (first==std::wstring::npos) return 0;
+        name=name.substr(first,name.find_last_not_of(L" \t")-first+1);
+        const auto it=std::find_if(std::begin(names),std::end(names),[&](auto entry){
+            return !_wcsicmp(entry,name.c_str());
+        });
+        if (it==std::end(names)) return 0;
+        keys|=1u<<(it-names);
+        if (end==std::wstring::npos) return keys;
+        start=end+1;
+    }
+}
+}
+
 bool loadSettings() {
     using namespace winrt::Windows::Data::Json;
     wchar_t path[32768]{};
@@ -25,20 +48,10 @@ bool loadSettings() {
     try {
         auto root=JsonObject::Parse(winrt::to_hstring(bytes));
         Settings s;
-        s.modifier=root.GetNamedString(L"modifier",winrt::hstring(s.modifier));
-        s.keys=0;
-        size_t start=0;
-        for (;;) {
-            auto end=s.modifier.find(L'+',start);
-            auto name=s.modifier.substr(start,end-start);
-            constexpr const wchar_t* names[]{L"Ctrl",L"Alt",L"Win",L"Shift",L"CapsLock",L"XButton1",L"XButton2"};
-            auto it=std::find_if(std::begin(names),std::end(names),[&](auto entry){
-                return !_wcsicmp(entry,name.c_str());
-            });
-            if (it==std::end(names) || name.empty()) return false;
-            s.keys|=1u<<(it-names);
-            if (end==std::wstring::npos) break;
-            start=end+1;
+        if (root.HasKey(L"modifier")) {
+            const auto text=root.GetNamedString(L"modifier");
+            s.keys=modifierKeys({text.c_str(),text.size()});
+            if (!s.keys) return false;
         }
         auto number=[&](auto field,int value,int low,int high) {
             return int(std::clamp(root.GetNamedNumber(field,value),double(low),double(high)));

@@ -9,11 +9,13 @@ $directory=New-Item -Path (Join-Path $build ('config-test-'+[guid]::NewGuid().To
 $exe=Join-Path $directory.FullName 'config_test.exe'
 $json=Join-Path $directory.FullName 'config.json'
 try {
-    '{"modifier":"Win+CapsLock","hoverMs":270,"collapseMs":1,"edgeWidth":84,"centerMove":false,"magnetic":false,"blacklist":["Config_Test.exe"]}' |
-        Set-Content -LiteralPath $json -Encoding UTF8
     Copy-Item -LiteralPath 'build\config_test.exe' -Destination $exe
-    & $exe
-    if ($LASTEXITCODE) {throw 'Configuration test failed'}
+    $sample='{"modifier":"Win+CapsLock","hoverMs":270,"collapseMs":1,"edgeWidth":84,"centerMove":false,"magnetic":false,"blacklist":["Config_Test.exe"]}'
+    foreach ($modifier in 'Win+CapsLock',' capslock + WIN + Win ') {
+        $sample.Replace('Win+CapsLock',$modifier) | Set-Content -LiteralPath $json -Encoding UTF8
+        & $exe
+        if ($LASTEXITCODE) {throw "Configuration test failed for $modifier"}
+    }
 } finally {
     foreach ($name in 'config_test.exe','config.json') {
         $file=Join-Path $directory.FullName $name
