@@ -940,7 +940,7 @@ int run(HINSTANCE instance,bool quiet) {
     if (!controller || !spare) return 1;
     Veil::recover();
     theme(controller);
-    const bool configured=loadSettings();
+    const auto configError=loadSettings();
     bool active=addTray() && startMouse(controller);
     if (active) {
         auto watch=[](DWORD event) {
@@ -950,7 +950,7 @@ int run(HINSTANCE instance,bool quiet) {
                               watch(EVENT_SYSTEM_MINIMIZESTART)};
         foreground(GetForegroundWindow());
         if (!quiet) showHelp(controller,appIcon,false);
-        if (!configured) notice(L"config.json 无法读取，已使用默认设置。");
+        if (!configError.empty()) notice((L"config.json "+configError+L"。已使用默认设置。").c_str());
         // WM_TIMER is low priority. A busy WGC source or continuous mouse
         // input must not starve the animation and layout of the other views.
         DEVMODEW mode{};

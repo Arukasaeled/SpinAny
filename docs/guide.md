@@ -29,7 +29,7 @@
 
 ## 配置
 
-无需配置即可运行。将 [config.example.json](../config.example.json) 复制到 `SpinAny.exe` 所在目录，命名为 `config.json`，修改后重启。使用 UTF-8，最多 64 KiB。文件缺失时使用默认值，解析失败时托盘提示。
+无需配置即可运行。将 [config.example.json](../config.example.json) 复制到 `SpinAny.exe` 所在目录，命名为 `config.json`，修改后重启。使用 UTF-8，最多 64 KiB。文件缺失时使用默认值。读取失败时，托盘提示文件问题或出错的字段，整份配置回退到默认值，排除列表也会清空。
 
 | 字段 | 默认值 | 含义 |
 | --- | --- | --- |

@@ -21,5 +21,6 @@ struct Settings {
     }
 };
 inline Settings settings;
-bool loadSettings();
+// Empty on success, otherwise a diagnostic without user-supplied values.
+std::wstring loadSettings();
 }
