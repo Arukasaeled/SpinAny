@@ -8,6 +8,13 @@ using namespace spin;
 namespace {
 #define REQUIRE(x) do { if (!(x)) { std::printf("Sandbox test line %d failed: %s\n",__LINE__,#x); return false; } } while(false)
 
+HWND tracked{};
+unsigned placements{};
+LRESULT CALLBACK proxyProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
+    if (hwnd==tracked && message==WM_WINDOWPOSCHANGING) ++placements;
+    return DefWindowProcW(hwnd,message,wp,lp);
+}
+
 struct Proxy {
     HWND hwnd=CreateWindowExW(overlayStyle,L"SandboxFixtureView",nullptr,WS_POPUP,
         0,0,4,4,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
@@ -146,6 +153,30 @@ bool run() {
     tile.mirror();
     tile.offset({0,334});
     REQUIRE(tile.refresh(false)==S_OK && !tile.primary());
+    tracked=tile.overlay();
+    RECT initial{},moved{};
+    REQUIRE(GetWindowRect(tracked,&initial));
+    tile.opacity(70);
+    REQUIRE(tile.refresh(false)==S_OK);
+    tile.opacity(70);
+    REQUIRE(!tile.dirty() && tile.refresh(false)==S_FALSE);
+    tile.mirror();
+    REQUIRE(tile.refresh(false)==S_OK);
+    tile.selectCrop(true);
+    REQUIRE(tile.refresh(false)==S_OK);
+    tile.selectCrop(false);
+    REQUIRE(tile.refresh(false)==S_OK);
+    std::printf("Window placements for opacity, mirror and crop controls: %u\n",placements);
+    REQUIRE(!placements);
+    // Repainting must not downgrade an already pending geometry change.
+    tile.offset({6,3});
+    tile.opacity(100);
+    REQUIRE(tile.refresh(false)==S_OK && placements && GetWindowRect(tracked,&moved));
+    REQUIRE(moved.left==initial.left+6 && moved.top==initial.top+3);
+    tile.offset({-6,-3});
+    tile.mirror();
+    REQUIRE(tile.refresh(false)==S_OK && GetWindowRect(tracked,&moved) && EqualRect(&initial,&moved));
+    tracked=nullptr;
     int both=0;
     for (Surface* test:{&one,&tile}) {
         auto p=at(*test,30,265);
@@ -281,7 +312,7 @@ int wmain(int argc,wchar_t** argv) {
     if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return 1;
     WNDCLASSW wc{};
     wc.hInstance=GetModuleHandleW(nullptr);
-    wc.lpfnWndProc=DefWindowProcW;
+    wc.lpfnWndProc=proxyProc;
     wc.lpszClassName=L"SandboxFixtureView";
     if (!RegisterClassW(&wc)) return 1;
     bool ok=run();

@@ -124,8 +124,7 @@ void Surface::interruptInput() {
     captionMoved_=backClick_=false;
     if (selecting_) {
         selecting_=false;
-        if (!dirty_) paintOnly_=true;
-        dirty_=true;
+        repaint();
     }
     if (motion_.gesture()!=Gesture::None)
         motion_.interrupt(workArea(motion_.place.center),GetTickCount());
@@ -213,8 +212,10 @@ void Surface::grab(bool held) {
     invalidate();
 }
 void Surface::opacity(int value) {
-    opacity_=child()?std::clamp(value,30,100):100;
-    invalidate();
+    const int next=child()?std::clamp(value,30,100):100;
+    if (next==opacity_) return;
+    opacity_=next;
+    repaint();
 }
 bool Surface::nativeDock() const {
     return shutter() && !child() && region_.l==0 && feed_->views.size()==1;
@@ -372,7 +373,7 @@ HRESULT Surface::check() {
             auto name=v->title();
             if (name!=v->lastTitle_) {
                 v->lastTitle_=std::move(name);
-                v->invalidate();
+                v->repaint();
             }
         }
     }
@@ -459,13 +460,13 @@ void Surface::resetCrop() {
 
 void Surface::mirror() {
     std::swap(region_.l,region_.r);
-    invalidate();
+    repaint();
 }
 
 void Surface::selectCrop(bool enabled) {
     resetInput();
     cropping_=enabled;
-    invalidate();
+    repaint();
 }
 
 Point Surface::local(POINT cursor) const {
@@ -485,8 +486,7 @@ bool Surface::selectPoint(UINT msg, Point uv,bool mapped) {
     }
     if (selecting_) {
         if (mapped) to_={std::clamp(uv.x,0.,1.),std::clamp(uv.y,0.,1.)};
-        if (!dirty_) paintOnly_=true;
-        dirty_=true;
+        repaint();
         if (msg==WM_LBUTTONUP) {
             selectCrop(false);
             if (std::abs(from_.x-to_.x)*motion_.size.x>=16 &&

@@ -55,6 +55,11 @@ class Surface {
     void syncSize();
     void order();
     void invalidate() { dirty_=true; paintOnly_=false; }
+    void repaint() {
+        // A pending geometry update must still rebuild the hit region.
+        if (!dirty_) paintOnly_=true;
+        dirty_=true;
+    }
     bool layout(const Plane& plane, Bounds viewport);
     HRESULT draw();
     void resetInput();
