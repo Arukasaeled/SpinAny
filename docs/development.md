@@ -44,9 +44,24 @@ powershell -File .\tests\config.ps1
 powershell -File .\tests\recovery.ps1
 ```
 
-`-Stage` 将 EXE 写到 `build/SpinAny.exe`，保留根目录的发行包。`run-headless.ps1` 检查几何、运动、托盘通知解析和缩放滚轮目标。`guide.ps1` 在独立桌面验证键盘导航，并模拟 DPI、显示设置或任务栏工作区变化，检查指南仍处于工作区内且保留焦点。`input.ps1` 在独立桌面验证拖动取消和滚轮转发，包含模拟 Chromium 命中检查的窗口被遮挡时的转发，以及原窗口状态恢复。这两项测试不向当前桌面发送输入。`recovery.ps1` 用不可见的测试窗口验证临时回正、异常退出和应用无响应时的恢复。`tests/run.ps1` 还会运行捕获、渲染和 WebView2 集成测试，需要交互式 Windows 桌面及 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
+`-Stage` 保留根目录的程序和配置。启动 `build/SpinAny.exe` 前先退出正在运行的实例。暂存版只读取同目录的 `build/config.json`。
 
-`display.ps1` 在独立桌面验证托盘启动重试的成功与超时路径，并模拟显示设置变化和菜单打开期间移除视图，检查控制器是否释放相应视图并关闭失效的菜单。它也会模拟系统报告的独占全屏状态，验证没有托管窗口或前台切换事件时，SpinAny 仍能通过 Windows 定时器恢复手势。
+### 按问题选择测试
+
+| 测试入口 | 检查范围 |
+| --- | --- |
+| [`run-headless.ps1`](../tests/run-headless.ps1) | 几何拾取、物理运动、停靠、托盘事件、滚轮目标、保底键和魔方布局准备 |
+| [`guide.ps1`](../tests/guide.ps1) | 暂停提示、键盘导航、DPI 和工作区变化后的边界及焦点 |
+| [`display.ps1`](../tests/display.ps1) | 托盘重试、手动与自动暂停、独占全屏结束后的定时恢复、重力窗口重新落位、菜单失效和显示变化恢复 |
+| [`input.ps1`](../tests/input.ps1) | 投影拖动取消、双击、悬停、模拟 Chromium 命中检查的遮挡滚轮转发和窗口状态恢复 |
+| [`config.ps1`](../tests/config.ps1) | 默认值、组合键、进程排除、完整性级别、字段错误、编码及文件大小上限 |
+| [`recovery.ps1`](../tests/recovery.ps1) | 临时回正、异常退出和应用无响应时的原窗恢复 |
+
+指南、控制器和输入测试运行在独立桌面，恢复测试只使用不可见的测试窗口。它们不会向当前桌面发送输入。
+
+### 交互式集成测试
+
+在空闲且未锁定的桌面运行 `powershell -File .\tests\run.ps1`，验证捕获、渲染、Win32、WebView2 和多窗口交互。该命令也会运行核心、输入及恢复测试。需要本机安装 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。首次执行后，`build/tests/fixture.exe` 可供 [`latency.ps1`](../tests/latency.ps1) 和停靠测试使用。
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 

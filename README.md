@@ -29,7 +29,7 @@
 
 在目标窗口上按住 **Ctrl + Alt**，轻点右键打开玩法菜单。按 **Ctrl + Alt + End** 恢复全部窗口并退出。
 
-想暂时用回原窗又保留布局，右击托盘图标，选择「暂停手势并显示原窗」。随时可在同一菜单选择「继续手势」。
+想临时操作一个原窗，按住 **Ctrl + Alt + 空格**，松开空格后恢复变换。想一起暂停所有窗口，源码版还支持从托盘菜单选择「暂停手势并显示原窗」，保留布局。
 
 ## 从源码运行
 
@@ -39,6 +39,8 @@
 powershell -File .\build.ps1 -Stage
 powershell -File .\tests\run-headless.ps1
 ```
+
+**切换版本前先从托盘退出旧版。** SpinAny 一次只运行一个实例。如果旧版还在运行，双击新版只会打开旧版指南。需要自定义设置时，先把[配置样例](config.example.json)另存为 `build\config.json`。双击 `build\SpinAny.exe` 启动源码版。
 
 程序从 [`src/app/main.cpp`](src/app/main.cpp) 启动。[`src/`](src/) 按功能组织源码，[`tools/`](tools/) 提供构建工具，[`tests/`](tests/) 收录测试，[`docs/`](docs/) 保存文档和展示图。各模块入口和 Windows 测试条件见[开发索引](docs/development.md)。
 
@@ -50,7 +52,7 @@ powershell -File .\tests\run-headless.ps1
 
 ![由下至上的手风琴、图钉、布料与切割效果](docs/images/P2.png)
 
-如你所见，按从下到上的层级分别是手风琴，图钉，布料与切割。并且全都可原生级操作
+从下往上依次是手风琴折叠、图钉、布料和切割。松开组合键后，可以直接点击变形后的画面。部分应用的输入限制见[使用手册](docs/guide.md#实现与边界)。
 
 ## 许可证
 
