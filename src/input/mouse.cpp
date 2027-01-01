@@ -10,7 +10,7 @@ namespace {
 HWND sink, pressedView;
 std::atomic_bool hosted, inMenu, cancelPending;
 std::atomic_bool bypass;
-std::atomic_uint special;
+DedicatedModifiers special;
 bool spaceHeld;
 SafetyKeys safetyKeys;
 unsigned keyBit(DWORD vk) {
@@ -41,7 +41,7 @@ void clearPointer() {
 
 bool pressed(int vk) { return (GetAsyncKeyState(vk)&0x8000)!=0; }
 unsigned modifiers() {
-    return special.load() | (pressed(VK_CONTROL)?1:0) | (pressed(VK_MENU)?2:0) |
+    return special.held() | (pressed(VK_CONTROL)?1:0) | (pressed(VK_MENU)?2:0) |
            (pressed(VK_LWIN)||pressed(VK_RWIN)?4:0) | (pressed(VK_SHIFT)?8:0);
 }
 bool matches(unsigned state) { return (settings.keys&state)==settings.keys; }
@@ -87,9 +87,8 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
     applyCancellation();
     if (msg==WM_XBUTTONDOWN || msg==WM_XBUTTONUP) {
         const unsigned side=HIWORD(e.mouseData)==XBUTTON1?32:64;
-        if ((settings.keys&side) && (!bypass || (special&side))) {
-            if (msg==WM_XBUTTONDOWN) special|=side;
-            else { special&=~side; wheelTarget.clear(); }
+        if (special.handle(side,msg==WM_XBUTTONDOWN,(settings.keys&side)!=0,bypass)) {
+            if (msg==WM_XBUTTONUP) wheelTarget.clear();
             PostMessageW(sink,chordChanged,0,0);
             return true;
         }
@@ -196,14 +195,13 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
     if ((vk==VK_BACK || vk==VK_END) &&
         safetyKeys.handle(vk,isDown,bypass,pressed(VK_CONTROL) && pressed(VK_MENU),pressed(vk),hosted,
             [](UINT key) { return PostMessageW(sink,safetyKey,key,0)!=FALSE; })) return 1;
+    if (bit==16 && special.handle(bit,isDown,(settings.keys&bit)!=0,bypass,pressed(vk))) {
+        if (!isDown) wheelTarget.clear();
+        PostMessageW(sink,chordChanged,0,0);
+        return 1;
+    }
     if (bit && (settings.keys&bit)) {
         if (!isDown) wheelTarget.clear();
-        if (bit==16 && (!bypass || (special&16))) {
-            if (isDown) special|=16;
-            else special&=~16u;
-            PostMessageW(sink,chordChanged,0,0);
-            return 1;
-        }
         if (!bypass && hosted) PostMessageW(sink,chordChanged,0,0);
     }
     if (bypass && !spaceHeld) return CallNextHookEx(nullptr,code,msg,data);

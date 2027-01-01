@@ -1,8 +1,30 @@
 #include "input/safety_keys.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 
 int main() {
+    spin::DedicatedModifiers dedicated;
+    for (unsigned bit : {16u,32u,64u}) {
+        // A native down during pause must still reach the app on release.
+        assert(!dedicated.handle(bit,true,true,true));
+        assert(!dedicated.handle(bit,true,true,false,true));
+        assert(!dedicated.handle(bit,false,true,false));
+        assert(dedicated.held()==0);
+        // Conversely, a swallowed down owns its release during pause or
+        // after reassignment. The next press uses the new binding.
+        assert(dedicated.handle(bit,true,true,false));
+        assert(dedicated.handle(bit,true,false,true,true));
+        assert(dedicated.held()==bit);
+        assert(dedicated.handle(bit,false,false,true));
+        assert(!dedicated.handle(bit,true,false,false));
+        assert(!dedicated.handle(bit,false,true,false));
+        assert(dedicated.held()==0);
+    }
+    assert(dedicated.handle(32,true,true,false) && dedicated.handle(64,true,true,false));
+    assert(dedicated.handle(32,false,true,true) && dedicated.held()==64);
+    assert(dedicated.handle(64,false,true,false) && dedicated.held()==0);
+
     spin::SafetyKeys keys;
     UINT command{};
     unsigned count{};
@@ -44,5 +66,5 @@ int main() {
     assert(count==2);
     assert(event(VK_END,false,true,false));
     assert(count==3 && command==VK_END);
-    std::puts("Safety keys passed for idle input, pause, repeats and balanced releases.");
+    std::puts("Safety keys, Caps Lock and side buttons passed for pause, repeats and balanced releases.");
 }
