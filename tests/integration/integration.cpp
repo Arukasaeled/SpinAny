@@ -202,7 +202,7 @@ static bool recovery() {
     HWND source=sample.hwnd;
     LONG style=GetWindowLongW(source,GWL_EXSTYLE);
     wchar_t command[128];
-    swprintf_s(command,L"build\\integration.exe --drop %p",source);
+    swprintf_s(command,L"build\\tests\\integration.exe --drop %p",source);
     STARTUPINFOW info{sizeof info}; PROCESS_INFORMATION proc{};
     if (!CreateProcessW(nullptr,command,nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&info,&proc)) return false;
     WaitForSingleObject(proc.hProcess,6500);

@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 $build = Join-Path $root 'build'
-[void](New-Item -ItemType Directory -Force -Path $build)
+[void](New-Item -ItemType Directory -Force -Path "$build\obj","$build\tests")
 if (!$env:VCToolsInstallDir) {
     $x86 = [Environment]::GetFolderPath('ProgramFilesX86')
     $locator = "$x86\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -24,7 +24,7 @@ Write-Host "MSVC $(Split-Path -Leaf $vc) (x64), Windows SDK $ver"
 $env:PATH = "$vc\bin\Hostx64\x64;$sdk\bin\$ver\x64;$env:PATH"
 $env:INCLUDE = "$vc\include;$sdk\Include\$ver\ucrt;$sdk\Include\$ver\shared;$sdk\Include\$ver\um;$sdk\Include\$ver\winrt;$sdk\Include\$ver\cppwinrt"
 $env:LIB = "$vc\lib\x64;$sdk\Lib\$ver\ucrt\x64;$sdk\Lib\$ver\um\x64"
-$cxx = '/nologo /std:c++20 /permissive- /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /Ibuild /Isrc'.Split(' ')
+$cxx = '/nologo /std:c++20 /permissive- /EHsc /O2 /MT /W4 /utf-8 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /Ibuild\obj /Isrc'.Split(' ')
 $libs = 'user32.lib advapi32.lib uxtheme.lib gdi32.lib shell32.lib ole32.lib dwmapi.lib windowsapp.lib d3d11.lib dcomp.lib dxgi.lib'.Split(' ')
 function Invoke-Compiler {
     & cl.exe @cxx @args

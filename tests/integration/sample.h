@@ -7,7 +7,7 @@ struct Sample {
     PROCESS_INFORMATION process{};
     bool launch(bool web, bool topmost=false) {
         wchar_t command[100]{};
-        wcscpy_s(command, web ? L"build\\fixture.exe --web" : L"build\\fixture.exe");
+        wcscpy_s(command, web ? L"build\\tests\\fixture.exe --web" : L"build\\tests\\fixture.exe");
         if (topmost) wcscat_s(command,L" --topmost");
         STARTUPINFOW info{sizeof info};
         if (!CreateProcessW(nullptr,command,nullptr,nullptr,FALSE,0,nullptr,nullptr,&info,&process)) return false;
