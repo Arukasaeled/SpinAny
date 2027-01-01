@@ -42,7 +42,7 @@ static bool run(HWND overlay) {
         view.offset(xy(shift));
         if (view.refresh(false)!=S_OK) return false;
         if (mode!=Gesture::None) view.begin(mode,center);
-        std::array<double,96> times{};
+        std::array<double,96> times{},inputTimes{},submitTimes{};
         int redraws=0;
         for (int i=0;i<int(times.size());++i) {
             if (FAILED(DwmFlush()) || !pump()) return false;
@@ -50,17 +50,26 @@ static bool run(HWND overlay) {
             const auto start=Clock::now();
             if (mode==Gesture::None) view.zoom((i+12)%48<24?30:-30);
             else view.drag({center.x+dx,center.y},GetTickCount());
+            const auto afterInput=Clock::now();
             if (view.dirty()) {
                 if (view.refresh(false)!=S_OK) return false;
                 ++redraws;
             }
-            times[i]=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+            const auto end=Clock::now();
+            inputTimes[i]=std::chrono::duration<double,std::milli>(afterInput-start).count();
+            submitTimes[i]=std::chrono::duration<double,std::milli>(end-afterInput).count();
+            times[i]=std::chrono::duration<double,std::milli>(end-start).count();
         }
         view.end();
         std::sort(times.begin(),times.end());
-        printf("%-8s redraws=%2d p50=%6.3f p95=%6.3f max=%6.3f over8ms=%d\n",
+        std::sort(inputTimes.begin(),inputTimes.end());
+        std::sort(submitTimes.begin(),submitTimes.end());
+        printf("%-8s redraws=%2d total p50=%6.3f p95=%6.3f max=%6.3f over8ms=%d\n",
             label,redraws,times[47],times[91],times.back(),
             int(std::count_if(times.begin(),times.end(),[](double ms){return ms>8;})));
+        printf("         input p50=%6.3f p95=%6.3f max=%6.3f  submit p50=%6.3f p95=%6.3f max=%6.3f\n",
+            inputTimes[47],inputTimes[91],inputTimes.back(),
+            submitTimes[47],submitTimes[91],submitTimes.back());
         return view.check()==S_OK;
     };
     return measure("move",Gesture::Move,{},100) &&
