@@ -42,7 +42,7 @@ powershell -File .\build.ps1 -Stage
 powershell -File .\tests\run-headless.ps1
 ```
 
-**切换版本前先从托盘退出旧版。** SpinAny 一次只运行一个实例。如果旧版还在运行，双击新版只会打开旧版指南。需要自定义设置时，先把[配置样例](config.example.json)另存为 `build\config.json`。双击 `build\SpinAny.exe` 启动源码版。
+**切换版本前先从托盘退出旧版。** SpinAny 一次只运行一个实例。如果旧版还在运行，双击新版只会打开旧版指南。需要自定义组合键、滚轮速度或其他设置时，先把[配置样例](config.example.json)另存为 `build\config.json`，选项见[使用手册的配置说明](docs/guide.md#配置)。双击 `build\SpinAny.exe` 启动源码版。
 
 程序从 [`src/app/main.cpp`](src/app/main.cpp) 启动。[`src/`](src/) 按功能组织源码，[`tools/`](tools/) 提供构建工具，[`tests/`](tests/) 按运行环境组织测试，[`docs/`](docs/) 保存手册和展示图。[`.github/workflows/`](.github/workflows/) 运行 Windows 构建与验证，`build/` 保存本地生成文件。各模块入口和 Windows 测试条件见[开发索引](docs/development.md)。
 
