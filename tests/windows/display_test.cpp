@@ -1,6 +1,7 @@
 // Run the controller on a private desktop, with a controllable shell state.
 #include <windows.h>
 #include <shellapi.h>
+#include "ui/menu.h"
 namespace {
 QUERY_USER_NOTIFICATION_STATE shellState=QUNS_ACCEPTS_NOTIFICATIONS;
 unsigned registrations{},failures{};
@@ -8,11 +9,24 @@ BOOL testTrayIcon(DWORD message,PNOTIFYICONDATAW) {
     if (message==NIM_ADD) return ++registrations>failures;
     return TRUE;
 }
+bool inspectPause{},sawMenu{},hasPause{};
+BOOL testTrackPopup(HMENU menu,UINT flags,int x,int y,HWND owner,LPTPMPARAMS params) {
+    if (!inspectPause) return TrackPopupMenuEx(menu,flags,x,y,owner,params);
+    // TPM_NONOTIFY suppresses WM_INITMENUPOPUP. Inspect the real HMENU at
+    // presentation time and choose its pause command without global input.
+    sawMenu=true;
+    const auto state=GetMenuState(menu,spin::pauseId,MF_BYCOMMAND);
+    hasPause=state!=UINT(-1) && !(state&(MF_DISABLED|MF_GRAYED));
+    return hasPause?spin::pauseId:0;
+}
 HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
     *state=shellState;
     return S_OK;
 }
 }
+#define TrackPopupMenuEx testTrackPopup
+#include "ui/menu.cpp"
+#undef TrackPopupMenuEx
 #define SHQueryUserNotificationState testNotificationState
 #define Shell_NotifyIconW testTrayIcon
 #include "app/main.cpp"
@@ -89,6 +103,39 @@ bool verifyPausedControls(HWND app) {
     return stayedInGuide && stayedInPopup && stayedBetweenWindows && !paused;
 }
 
+bool verifyManualPause(HWND app) {
+    using namespace spin;
+    const auto toggle=[] { SendMessageW(controller,WM_COMMAND,pauseId,0); };
+    const auto chooseToggle=[](MenuOrigin origin,bool expected) {
+        sawMenu=hasPause=false;
+        inspectPause=true;
+        menu(origin,{40,80});
+        inspectPause=false;
+        return sawMenu && hasPause==expected;
+    };
+    const bool available=chooseToggle(MenuOrigin::Tray,true);
+    foreground(app);
+    const bool held=manualPause && paused && wcsstr(icon.szTip,L"暂停");
+    shellState=QUNS_RUNNING_D3D_FULL_SCREEN;
+    foreground(app);
+    const bool blocked=chooseToggle(MenuOrigin::Guide,true) && !manualPause && paused &&
+        chooseToggle(MenuOrigin::Tray,false);
+    shellState=QUNS_ACCEPTS_NOTIFICATIONS;
+    foreground(app);
+    const bool resumed=!paused && !wcsstr(icon.szTip,L"暂停");
+    toggle();
+    settings.blacklist={L"display_test.exe"};
+    foreground(app);
+    // A manual pause must survive switching back to an allowed app.
+    settings.blacklist.clear();
+    foreground(app);
+    const bool independent=manualPause && paused;
+    toggle();
+    std::printf("Manual pause menu=%d held=%d, full-screen respected=%d, resumed=%d, independent=%d\n",
+        available,held,blocked,resumed,independent);
+    return available && held && blocked && resumed && independent && !paused && !manualPause;
+}
+
 bool verifyFullScreenRecovery(HWND app) {
     using namespace spin;
     shellState=QUNS_RUNNING_D3D_FULL_SCREEN;
@@ -162,12 +209,13 @@ bool verify() {
     if (!controller || !app) return false;
     const bool trayStartup=verifyTrayStartup();
     const bool recoveryControls=verifyPausedControls(app);
+    const bool manual=verifyManualPause(app);
     const bool fullScreenRecovery=verifyFullScreenRecovery(app);
     const bool displayChange=verifyPopupChange(PopupChange::Display);
     const bool viewRemoval=verifyPopupChange(PopupChange::RemoveView);
     DestroyWindow(app);
     DestroyWindow(controller);
-    return trayStartup && recoveryControls && fullScreenRecovery && displayChange && viewRemoval;
+    return trayStartup && recoveryControls && manual && fullScreenRecovery && displayChange && viewRemoval;
 }
 }
 

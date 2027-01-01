@@ -32,7 +32,7 @@ Clock::time_point lastTick;
 std::vector<std::unique_ptr<Surface>> views;
 std::vector<HWND> temporary;
 Layout layout;
-bool menuOpen,quitting,paused,excludedForeground,fullScreen;
+bool menuOpen,quitting,paused,manualPause,excludedForeground,fullScreen;
 std::optional<HWND> popupTarget;
 bool popupInvalidated;
 bool trayVersion4;
@@ -67,6 +67,12 @@ struct Drag {
     POINT latest{};
 } drag;
 
+void setTrayTip() {
+    const auto tip=paused ? L"SpinAny  ·  手势已暂停  ·  右击查看菜单" :
+        L"SpinAny  ·  "+settings.modifier()+L" 轻点右键打开菜单  ·  单击查看指南";
+    wcsncpy_s(icon.szTip,tip.c_str(),_TRUNCATE);
+}
+
 bool addTray() {
     icon={};
     icon.cbSize=sizeof icon;
@@ -75,7 +81,7 @@ bool addTray() {
     icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP|NIF_SHOWTIP;
     icon.uCallbackMessage=trayEvent;
     icon.hIcon=appIcon;
-    wcsncpy_s(icon.szTip,(L"SpinAny  ·  "+settings.modifier()+L" 轻点右键打开菜单  ·  单击查看指南").c_str(),_TRUNCATE);
+    setTrayTip();
     if (!Shell_NotifyIconW(NIM_ADD,&icon)) return false;
     icon.uVersion=NOTIFYICON_VERSION_4;
     trayVersion4=Shell_NotifyIconW(NIM_SETVERSION,&icon)!=FALSE;
@@ -347,11 +353,13 @@ void foreground(HWND fg,bool switched) {
             else KillTimer(controller,checkTimer);
         }
     }
-    const bool quiet=excludedForeground || fullScreen;
+    const bool quiet=manualPause || excludedForeground || fullScreen;
     if (paused!=quiet) {
         dismissPopup();
         paused=quiet;
         bypassMouse(quiet);
+        setTrayTip();
+        if (trayRetry.registered()) Shell_NotifyIconW(NIM_MODIFY,&icon);
         if (quiet) {
             cancelMouse();
             interruptInteractions();
@@ -571,6 +579,12 @@ void command(UINT id,Surface* v,std::optional<POINT> at={}) {
     case exitId: PostMessageW(controller,WM_CLOSE,0,0); return;
     case allId: restoreAll(); return;
     case helpId: showHelp(controller,appIcon,true); return;
+    case pauseId:
+        if (paused && !manualPause) return;
+        manualPause=!manualPause;
+        foreground(GetForegroundWindow(),false);
+        if (!manualPause && paused) notice(L"排除的应用或独占全屏仍在使用。切换后将自动继续手势。");
+        return;
     case restoreId: if (v) release(v->source()); return;
     }
     if (paused || !id || !v || !v->ready() || nativeView || drag.view || v->dragging()) return;
@@ -631,7 +645,8 @@ void command(UINT id,Surface* v,std::optional<POINT> at={}) {
 
 void menu(MenuOrigin origin,POINT at) {
     if (menuOpen || quitting || (paused && origin==MenuOrigin::View)) return;
-    const auto mode=paused?MenuMode::Recovery:origin==MenuOrigin::View?MenuMode::View:MenuMode::General;
+    const auto mode=manualPause?MenuMode::ManualPause:paused?MenuMode::Recovery:
+        origin==MenuOrigin::View?MenuMode::View:MenuMode::General;
     if (activeExpandedHwnd) collapseActive();
     menuOpen=true;
     mouseMenu(true);
@@ -665,7 +680,7 @@ void menu(MenuOrigin origin,POINT at) {
             returnFocus=true;
         } else if (id==helpId || id==exitId) {
             command(id,nullptr);
-        } else if (id==allId) {
+        } else if (id==allId || id==pauseId) {
             command(id,nullptr);
             returnFocus=true;
         } else if (auto* v=find(targetView); !paused && id && v && v->ready() && !v->peeking()) {

@@ -38,11 +38,11 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
                    Arrangement layout,MenuMode mode) {
     HMENU m=CreatePopupMenu();
     if (!m) return 0;
-    const bool recovery=mode==MenuMode::Recovery;
+    const bool recovery=mode==MenuMode::Recovery || mode==MenuMode::ManualPause;
     const bool active=!recovery && selected && layoutReady(*selected);
     const bool group=layout!=Arrangement::Free;
     if (recovery) {
-        item(m,0,L"手势已暂停",false,false);
+        item(m,0,mode==MenuMode::ManualPause?L"手势已暂停":L"手势已自动暂停",false,false);
     } else if (active) {
         item(m,0,name(*selected).c_str(),false,false);
     } else {
@@ -121,6 +121,8 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
     } else if (!views.empty()) item(m,allId,L"全部恢复");
     if (mode!=MenuMode::View || !active) {
         separator(m);
+        if (mode==MenuMode::General) item(m,pauseId,L"暂停手势并显示原窗");
+        if (mode==MenuMode::ManualPause) item(m,pauseId,L"继续手势");
         item(m,helpId,L"操作指南");
         item(m,exitId,L"退出并全部恢复\tCtrl+Alt+End");
         if (!active) SetMenuDefaultItem(m,helpId,FALSE);

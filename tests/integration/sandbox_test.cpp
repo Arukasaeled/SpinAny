@@ -209,7 +209,17 @@ bool run() {
         return true;
     };
     REQUIRE(moveGroup(one,true));
+    const auto beforePause=at(one,70,40,true);
+    REQUIRE(one.native(true,false)==S_OK && two.native(true,false)==S_OK);
+    REQUIRE(pump(90) && !hidden(a.hwnd) && !hidden(b.hwnd) && count()==0);
+    REQUIRE(one.native(false,false)==S_OK && two.native(false,false)==S_OK);
+    group.order();
+    REQUIRE(pump(80) && hidden(a.hwnd) && hidden(b.hwnd) && count()==3);
+    REQUIRE(one.visible() && two.visible() && tile.visible());
+    const auto afterPause=at(one,70,40,true);
+    REQUIRE(afterPause.x==beforePause.x && afterPause.y==beforePause.y);
     REQUIRE(click(one,70,40,true) && title(a.hwnd,L"click=6"));
+    std::puts("Pausing both sources preserved cube visibility, placement and input.");
     REQUIRE(one.native(true)==S_OK && pump(60) && one.native(false)==S_OK);
     for (auto* v:cards) REQUIRE(!v->dirty());
     group.begin(Gesture::Tilt,{0,0});
