@@ -326,6 +326,15 @@ void gravity() {
         bounced |= m.place.center.x>before.x;
     }
     CHECK(contained && bounced && !m.awake() && m.plane().bounds().bottom==work.bottom);
+    // A taskbar resize can raise the floor or leave a sleeping window
+    // suspended above it. Both changes must settle again without a drag.
+    for (int bottom : {work.bottom-80,work.bottom}) {
+        auto area=work;
+        area.bottom=bottom;
+        m.wake();
+        for (int i=0;i<300 && m.awake();++i) m.tick(dt,area,{},false,false);
+        CHECK(!m.awake() && m.plane().bounds().bottom==bottom);
+    }
     auto ceiling=panel({-600,166});
     ceiling.select(Effect::Gravity,work);
     drag(ceiling,Gesture::Move,0,-6,100);

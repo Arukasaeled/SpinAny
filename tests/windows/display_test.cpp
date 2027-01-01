@@ -167,6 +167,25 @@ bool verifyFullScreenRecovery(HWND app) {
     return entered && resumed && timerStopped && keptExclusion && !paused;
 }
 
+bool verifyGravityWorkArea() {
+    using namespace spin;
+    const HWND panel=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,1,1,
+        nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (!panel) return false;
+    // No capture or system settings changes. Use the real notification
+    // handler to wake a view after it has stopped at its monitor's floor.
+    views.push_back(std::make_unique<Surface>(panel));
+    auto& card=*views.back();
+    card.experiment(Effect::Gravity);
+    for (int i=0;i<600 && card.motion().awake();++i) card.tick(.016,{},false,false);
+    const bool asleep=!card.motion().awake();
+    SendMessageW(controller,WM_SETTINGCHANGE,SPI_SETWORKAREA,0);
+    const bool awake=card.motion().awake();
+    restoreAll();
+    std::printf("Gravity settled=%d, woke on work-area change=%d\n",asleep,awake);
+    return asleep && awake;
+}
+
 bool verifyPopupChange(PopupChange change) {
     using namespace spin;
     popupChange=change;
@@ -211,11 +230,12 @@ bool verify() {
     const bool recoveryControls=verifyPausedControls(app);
     const bool manual=verifyManualPause(app);
     const bool fullScreenRecovery=verifyFullScreenRecovery(app);
+    const bool gravity=verifyGravityWorkArea();
     const bool displayChange=verifyPopupChange(PopupChange::Display);
     const bool viewRemoval=verifyPopupChange(PopupChange::RemoveView);
     DestroyWindow(app);
     DestroyWindow(controller);
-    return trayStartup && recoveryControls && manual && fullScreenRecovery && displayChange && viewRemoval;
+    return trayStartup && recoveryControls && manual && fullScreenRecovery && gravity && displayChange && viewRemoval;
 }
 }
 

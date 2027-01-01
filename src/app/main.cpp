@@ -947,7 +947,13 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         restoreAll();
         PostQuitMessage(0);
         return 0;
-    case WM_SETTINGCHANGE: theme(hwnd); return 0;
+    case WM_SETTINGCHANGE:
+        if (wp==SPI_SETWORKAREA) {
+            // Sleeping stacks have no draw timer to notice a new floor.
+            wakeStack();
+            schedule();
+        } else theme(hwnd);
+        return 0;
     case WM_DISPLAYCHANGE:
         dismissPopup();
         restoreAll();
