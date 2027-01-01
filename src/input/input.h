@@ -214,6 +214,12 @@ public:
         const bool up = msg == WM_LBUTTONUP || msg == WM_MBUTTONUP ||
                         msg == WM_RBUTTONUP || msg == WM_XBUTTONUP;
         if (up && !(buttons_ & button)) return false;
+        // The hook can coalesce intermediate moves. Check release as well,
+        // and remember a drag even when it ends back at the press point.
+        if ((buttons_ & last_.button) && (msg == WM_MOUSEMOVE || up) &&
+            (std::labs(screen.x - last_.point.x) >= GetSystemMetrics(SM_CXDRAG) ||
+             std::labs(screen.y - last_.point.y) >= GetSystemMetrics(SM_CYDRAG)))
+            last_ = {};
 
         HWND target = dragging() ? captured() : hit(root, screen);
         if (!belongs(target)) {

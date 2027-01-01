@@ -152,6 +152,27 @@ bool dragCase() {
     CHECK(input.forward(w,mapped,WM_LBUTTONUP,0,130));
     dispatch();
     CHECK(events.down==2 && events.up==1 && !events.doubleClick && !input.dragging() && !GetCapture());
+
+    // Moving past the drag threshold cancels a potential double click, even
+    // if the pointer comes back or the only distant sample is button-up.
+    const POINT away{mapped.x+GetSystemMetrics(SM_CXDRAG)+1,mapped.y};
+    for (bool comeBack : {true,false}) {
+        input.reset();
+        dispatch();
+        const int before=events.down;
+        CHECK(input.forward(w,mapped,WM_LBUTTONDOWN,0,200));
+        if (comeBack) CHECK(input.forward(w,away,WM_MOUSEMOVE,0,201));
+        CHECK(input.forward(w,comeBack?mapped:away,WM_LBUTTONUP,0,202));
+        CHECK(input.forward(w,mapped,WM_LBUTTONDOWN,0,203));
+        CHECK(input.forward(w,mapped,WM_LBUTTONUP,0,204));
+        dispatch();
+        CHECK(events.down==before+2 && !events.doubleClick && !GetCapture());
+    }
+    // The last ordinary click still starts a fresh double click.
+    CHECK(input.forward(w,mapped,WM_LBUTTONDOWN,0,205));
+    CHECK(input.forward(w,mapped,WM_LBUTTONUP,0,206));
+    dispatch();
+    CHECK(events.doubleClick==1 && !input.dragging() && !GetCapture());
     return true;
 }
 
