@@ -109,13 +109,12 @@ public:
 
         const double pitch = std::clamp(pose.pitch, -maxTilt, maxTilt);
         const double yaw = std::clamp(pose.yaw, -maxTilt, maxTilt) + pose.flip;
-        const auto sine=[](double angle) {
-            const double value=std::sin(angle);
+        const auto axisValue=[](double value) {
             return std::abs(value)<=4*std::numeric_limits<double>::epsilon()?0.:value;
         };
-        const double sx = sine(pitch), cx = std::cos(pitch);
-        const double sy = sine(yaw), cy = std::cos(yaw);
-        const double sz = sine(pose.roll), cz = std::cos(pose.roll);
+        const double sx = axisValue(std::sin(pitch)), cx = axisValue(std::cos(pitch));
+        const double sy = axisValue(std::sin(yaw)), cy = axisValue(std::cos(yaw));
+        const double sz = axisValue(std::sin(pose.roll)), cz = axisValue(std::cos(pose.roll));
         // Rz(roll) * Ry(yaw) * Rx(pitch), +y down, +z away from the eye.
         right_  = {cy*cz,             cy*sz,            -sy};
         down_   = {sx*sy*cz - cx*sz,  sx*sy*sz + cx*cz, sx*cy};
@@ -200,7 +199,8 @@ public:
     }
 
     bool rectangular() const {
-        return grid_.empty() && right_.y==0 && down_.x==0 && right_.z==0 && down_.z==0;
+        if (!grid_.empty() || right_.z!=0 || down_.z!=0) return false;
+        return (right_.y==0 && down_.x==0) || (right_.x==0 && down_.y==0);
     }
 
     void outline(std::vector<Point>& points) const {
