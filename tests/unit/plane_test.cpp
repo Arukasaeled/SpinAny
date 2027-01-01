@@ -100,6 +100,10 @@ static void verifyMesh(const Plane& plane, size_t faces, size_t edges) {
 
 static void meshChecks() {
     CHECK(Plane(500,300,{0,0},{}).rectangular());
+    constexpr double pi=3.14159265358979323846;
+    CHECK(Plane(500,300,{0,0},{pi}).rectangular());
+    CHECK(Plane(500,300,{0,0},{0,0,0,1,pi}).rectangular());
+    CHECK(!Plane(500,300,{0,0},{pi+1e-12}).rectangular());
     CHECK(!Plane(500,300,{0,0},{.12}).rectangular());
     CHECK(!Plane(500,300,{0,0},{0,.5}).rectangular());
     CHECK(!Plane(500,300,{0,0},{0,0,.5}).rectangular());

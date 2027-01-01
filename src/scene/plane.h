@@ -109,9 +109,13 @@ public:
 
         const double pitch = std::clamp(pose.pitch, -maxTilt, maxTilt);
         const double yaw = std::clamp(pose.yaw, -maxTilt, maxTilt) + pose.flip;
-        const double sx = std::sin(pitch), cx = std::cos(pitch);
-        const double sy = std::sin(yaw), cy = std::cos(yaw);
-        const double sz = std::sin(pose.roll), cz = std::cos(pose.roll);
+        const auto sine=[](double angle) {
+            const double value=std::sin(angle);
+            return std::abs(value)<=4*std::numeric_limits<double>::epsilon()?0.:value;
+        };
+        const double sx = sine(pitch), cx = std::cos(pitch);
+        const double sy = sine(yaw), cy = std::cos(yaw);
+        const double sz = sine(pose.roll), cz = std::cos(pose.roll);
         // Rz(roll) * Ry(yaw) * Rx(pitch), +y down, +z away from the eye.
         right_  = {cy*cz,             cy*sz,            -sy};
         down_   = {sx*sy*cz - cx*sz,  sx*sy*sz + cx*cz, sx*cy};
