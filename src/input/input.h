@@ -259,6 +259,9 @@ public:
         }
         buttons_ = next;
         drag_ = next ? target : nullptr;
+        // Capture can outlive the overlay's WM_MOUSELEAVE. Let the control
+        // receive the final up before clearing hover at the release point.
+        if (up && !next && hit(root, screen) != target) hover(nullptr);
         return true;
     }
 };

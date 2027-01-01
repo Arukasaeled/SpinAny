@@ -103,7 +103,8 @@ bool wheelCase(HWND source, Wheel& sourceWheel, Cover mode, UINT message, short 
 }
 
 struct DragEvents {
-    int down{}, up{}, cancel{}, doubleClick{};
+    int down{}, up{}, cancel{}, doubleClick{}, leave{};
+    bool leftDuringCapture{};
 };
 
 LRESULT CALLBACK dragWindow(HWND w, UINT msg, WPARAM keys, LPARAM data) {
@@ -116,6 +117,10 @@ LRESULT CALLBACK dragWindow(HWND w, UINT msg, WPARAM keys, LPARAM data) {
     case WM_LBUTTONDOWN: ++events->down; SetCapture(w); return 0;
     case WM_LBUTTONUP: ++events->up; ReleaseCapture(); return 0;
     case WM_LBUTTONDBLCLK: ++events->doubleClick; return 0;
+    case WM_MOUSELEAVE:
+        ++events->leave;
+        events->leftDuringCapture|=GetCapture()==w;
+        return 0;
     case WM_CANCELMODE: ++events->cancel; break;
     }
     return DefWindowProcW(w,msg,keys,data);
@@ -173,6 +178,28 @@ bool dragCase() {
     CHECK(input.forward(w,mapped,WM_LBUTTONUP,0,206));
     dispatch();
     CHECK(events.doubleClick==1 && !input.dragging() && !GetCapture());
+
+    // WM_MOUSELEAVE may arrive while capture still belongs to the control.
+    // Finishing outside must clear its hover after the up, exactly once.
+    input.reset();
+    dispatch();
+    const int leaves=events.leave;
+    const POINT outside{250,250};
+    for (bool returnInside : {true,false}) {
+        CHECK(input.forward(w,mapped,WM_LBUTTONDOWN,0,300));
+        dispatch();
+        CHECK(GetCapture()==w);
+        CHECK(input.forward(w,{},WM_MOUSELEAVE,0,301));
+        CHECK(input.forward(w,outside,WM_MOUSEMOVE,0,302));
+        dispatch();
+        CHECK(events.leave==leaves && GetCapture()==w);
+        CHECK(input.forward(w,returnInside?mapped:outside,WM_LBUTTONUP,0,303));
+        dispatch();
+        CHECK(!GetCapture() && events.leave==leaves+int(!returnInside));
+    }
+    CHECK(input.forward(w,{},WM_MOUSELEAVE,0,304));
+    dispatch();
+    CHECK(events.leave==leaves+1 && !events.leftDuringCapture);
     return true;
 }
 
@@ -244,7 +271,7 @@ int main() {
     driver.join();
     if (desktop) CloseDesktop(desktop);
     if (passed) {
-        std::puts("Private desktop drag cancellation, Chromium wheel delivery and window state restoration tests passed.");
+        std::puts("Private desktop drag cancellation, click and hover tracking, Chromium wheel delivery and window state restoration passed.");
         return 0;
     }
     return 1;
