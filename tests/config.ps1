@@ -12,16 +12,20 @@ try {
     Copy-Item -LiteralPath 'build\tests\config_test.exe' -Destination $exe
     & $exe defaults
     if ($LASTEXITCODE) {throw 'A missing file must use the defaults'}
-    $sample='{"modifier":"Win+CapsLock","hoverMs":270,"collapseMs":1,"edgeWidth":84,"centerMove":false,"magnetic":false,"blacklist":["Config_Test.exe"]}'
+    $sample='{"modifier":"Win+CapsLock","hoverMs":270,"collapseMs":1,"edgeWidth":84,"zoomPercent":51,"centerMove":false,"magnetic":false,"blacklist":["Config_Test.exe"]}'
     foreach ($modifier in 'Win+CapsLock',' capslock + WIN + Win ') {
         $sample.Replace('Win+CapsLock',$modifier) | Set-Content -LiteralPath $json -Encoding UTF8
         & $exe
         if ($LASTEXITCODE) {throw "Configuration test failed for $modifier"}
     }
+    [IO.File]::WriteAllText($json,'{"zoomPercent":1}')
+    & $exe 'zoom-low'
+    if ($LASTEXITCODE) {throw 'A zoom percentage below its range must clamp to 2'}
     $invalid=@{
         modifier='{"modifier":"Ctrl+ +Win"}'
         hoverMs='{"modifier":"Win","hoverMs":"300"}'
         magnetic='{"modifier":"Win","magnetic":1}'
+        zoomPercent='{"modifier":"Win","zoomPercent":"12"}'
         blacklist='{"modifier":"Win","blacklist":["app.exe\u0000ignored"]}'
         JSON='{"modifier":'
     }

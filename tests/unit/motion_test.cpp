@@ -1,4 +1,5 @@
 #include "scene/motion.h"
+#include "app/config.h"
 #include "input/dock_hover.h"
 #include <cstdio>
 
@@ -91,6 +92,18 @@ void zoomLimits() {
     CHECK(settle(card));
     card.select(Effect::None,work);
     CHECK(std::abs(card.place.pose.scale-1./1.12)<1e-8);
+}
+
+void zoomSensitivity() {
+    const int previous=settings.zoomPercent;
+    settings.zoomPercent=20;
+    CHECK(std::abs(settings.zoomMultiplier(120)-1.2)<1e-12);
+    CHECK(std::abs(settings.zoomMultiplier(-120)-1./1.2)<1e-12);
+    auto larger=panel();
+    CHECK(larger.zoom(120) && std::abs(larger.place.pose.scale-1.2)<1e-10);
+    auto smaller=panel();
+    CHECK(smaller.zoom(-120) && std::abs(smaller.place.pose.scale-1./1.2)<1e-10);
+    settings.zoomPercent=previous;
 }
 
 void interruptedDrag() {
@@ -404,6 +417,7 @@ void gravity() {
 int main() {
     rotation();
     zoomLimits();
+    zoomSensitivity();
     interruptedDrag();
     softSurfaces();
     watchers();

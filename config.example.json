@@ -5,5 +5,6 @@
   "hoverMs": 150,
   "collapseMs": 300,
   "edgeWidth": 112,
+  "zoomPercent": 12,
   "blacklist": []
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -6,9 +7,13 @@ namespace spin {
 struct Settings {
     static constexpr const wchar_t* keyNames[]{L"Ctrl",L"Alt",L"Win",L"Shift",L"CapsLock",L"XButton1",L"XButton2"};
     unsigned keys=3;
-    int hoverMs=150, collapseMs=300, edgeWidth=112;
+    int hoverMs=150, collapseMs=300, edgeWidth=112, zoomPercent=12;
     bool magnetic=true, centerMove=true;
     std::vector<std::wstring> blacklist;
+
+    double zoomMultiplier(int delta) const {
+        return std::pow(1+zoomPercent*.01,delta/120.);
+    }
 
     std::wstring modifier(const wchar_t* separator=L"+") const {
         std::wstring text;

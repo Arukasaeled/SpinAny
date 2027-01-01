@@ -76,6 +76,7 @@ std::wstring readSettings(Settings& output) {
         s.hoverMs=number(L"hoverMs",s.hoverMs,80,2000);
         s.collapseMs=number(L"collapseMs",s.collapseMs,100,5000);
         s.edgeWidth=number(L"edgeWidth",s.edgeWidth,36,360);
+        s.zoomPercent=number(L"zoomPercent",s.zoomPercent,2,50);
         field=L"magnetic";
         s.magnetic=root.GetNamedBoolean(field,s.magnetic);
         field=L"centerMove";

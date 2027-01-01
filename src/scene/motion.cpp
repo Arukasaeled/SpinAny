@@ -167,7 +167,7 @@ void Motion::interrupt(Bounds work,uint32_t now) {
 }
 
 bool Motion::zoom(int delta) {
-    const double factor=std::pow(1.12,delta/120.);
+    const double factor=settings.zoomMultiplier(delta);
     auto scale=[&](double s){return std::clamp(s*factor,Plane::minScale,Plane::maxScale);};
     const double next=scale(place.pose.scale),rest=scale(rest_.pose.scale);
     // A narrow shutter can be at minimum scale while its expanded view
