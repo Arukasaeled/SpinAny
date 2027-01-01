@@ -99,6 +99,7 @@ void zoomSensitivity() {
     settings.zoomPercent=20;
     CHECK(std::abs(settings.zoomMultiplier(120)-1.2)<1e-12);
     CHECK(std::abs(settings.zoomMultiplier(-120)-1./1.2)<1e-12);
+    CHECK(std::abs(std::pow(settings.zoomMultiplier(60),2)-settings.zoomMultiplier(120))<1e-12);
     auto larger=panel();
     CHECK(larger.zoom(120) && std::abs(larger.place.pose.scale-1.2)<1e-10);
     auto smaller=panel();
