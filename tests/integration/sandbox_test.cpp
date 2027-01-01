@@ -193,6 +193,18 @@ bool run(bool boundsOnly=false) {
     std::puts("A subpixel move reused the unchanged region and window rectangle.");
     tile.offset({-.51,-.51});
     REQUIRE(tile.refresh(false)==S_OK);
+    tile.upright();
+    REQUIRE(tile.refresh(false)==S_OK);
+    tile.flip();
+    REQUIRE(settle(tile) && tile.motion().back());
+    HRGN flippedShape=CreateRectRgn(0,0,0,0);
+    REQUIRE(flippedShape);
+    const int flippedRegion=GetWindowRgn(tile.overlay(),flippedShape);
+    DeleteObject(flippedShape);
+    REQUIRE(flippedRegion==ERROR);
+    std::puts("An exact 180-degree flip kept the default rectangular input region.");
+    tile.flip();
+    REQUIRE(settle(tile) && !tile.motion().back());
     if (boundsOnly) return true;
     tracked=nullptr;
     int both=0;
