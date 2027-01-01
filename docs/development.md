@@ -20,14 +20,14 @@ SpinAny 以 C++20 编写。Windows Graphics Capture 提供实时窗口纹理，D
 
 ## 源码入口
 
-| 想改的内容 | 入口 |
+| 模块 | 入口 |
 | --- | --- |
-| 全局手势、托盘、停靠和悬停 | [`src/main.cpp`](../src/main.cpp)、[`src/mouse.cpp`](../src/mouse.cpp)、[`src/tray.h`](../src/tray.h)、[`src/dock_hover.h`](../src/dock_hover.h) |
-| 捕获共享、投影窗口生命周期 | [`src/capture.cpp`](../src/capture.cpp)、[`src/surface.cpp`](../src/surface.cpp) |
-| 原窗口可见性和异常恢复 | [`src/veil.cpp`](../src/veil.cpp) |
-| 渲染、投影命中、应用输入映射 | [`src/render.cpp`](../src/render.cpp)、[`src/plane.h`](../src/plane.h)、[`src/input.h`](../src/input.h) |
-| 物理玩法、布局、菜单 | [`src/motion.cpp`](../src/motion.cpp)、[`src/layout.cpp`](../src/layout.cpp)、[`src/menu.cpp`](../src/menu.cpp) |
-| 用户配置 | [`src/config.cpp`](../src/config.cpp)、[`config.example.json`](../config.example.json) |
+| [`src/app/`](../src/app/) | [主控制器](../src/app/main.cpp)、[配置读取](../src/app/config.cpp)和[系统状态](../src/app/system.h) |
+| [`src/input/`](../src/input/) | [全局手势](../src/input/mouse.cpp)、[投影输入映射](../src/input/input.h)和[停靠悬停](../src/input/dock_hover.h) |
+| [`src/window/`](../src/window/) | [共享捕获与视图生命周期](../src/window/surface.cpp)、[原窗隐藏与异常恢复](../src/window/veil.cpp) |
+| [`src/graphics/`](../src/graphics/) | [窗口捕获](../src/graphics/capture.cpp)、[渲染](../src/graphics/render.cpp)和[着色器](../src/graphics/plane.hlsl) |
+| [`src/scene/`](../src/scene/) | [投影与拾取](../src/scene/plane.h)、[物理效果](../src/scene/motion.cpp)和[空间布局](../src/scene/layout.cpp) |
+| [`src/ui/`](../src/ui/) | [指南](../src/ui/help.cpp)、[玩法菜单](../src/ui/menu.cpp)、[托盘](../src/ui/tray.h)和程序资源 |
 
 ## 本地验证
 

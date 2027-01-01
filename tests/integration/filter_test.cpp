@@ -1,5 +1,5 @@
 // Exercise the production shaders on a small synthetic texture, never a desktop image.
-#include "render_gpu.h"
+#include "graphics/render_gpu.h"
 #include <roapi.h>
 #include <cstdio>
 #include <cstdlib>

@@ -1,5 +1,5 @@
 // Only touches our own unshown windows. No capture, hooks or WebView2.
-#include "veil.h"
+#include "window/veil.h"
 #include <tlhelp32.h>
 #include <cstdio>
 #include <cwchar>

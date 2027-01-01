@@ -1,8 +1,8 @@
 #pragma once
-#include "capture.h"
-#include "input.h"
-#include "motion.h"
-#include "render.h"
+#include "graphics/capture.h"
+#include "input/input.h"
+#include "scene/motion.h"
+#include "graphics/render.h"
 #include "veil.h"
 #include <optional>
 #include <string>

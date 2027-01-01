@@ -21,7 +21,7 @@ $icons = foreach ($side in 16,20,24,32,40,48,64,128,256) {
     [PSCustomObject]@{ size=$side; data=$memory.ToArray() }
     $memory.Dispose()
 }
-$file = [IO.BinaryWriter]::new([IO.File]::Create("$PWD\src\SpinAny.ico"))
+$file = [IO.BinaryWriter]::new([IO.File]::Create("$PSScriptRoot\..\src\ui\SpinAny.ico"))
 foreach ($value in @(0,1,$icons.Count)) { $file.Write([uint16]$value) }
 $off=6+$icons.Count*16
 foreach ($entry in $icons) {

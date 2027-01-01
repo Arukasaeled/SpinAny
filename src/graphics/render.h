@@ -1,6 +1,6 @@
 #pragma once
 
-#include "plane.h"
+#include "scene/plane.h"
 #include <windows.h>
 #include <array>
 #include <memory>

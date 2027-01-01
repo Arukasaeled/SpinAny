@@ -1,4 +1,4 @@
-#include "wheel_target.h"
+#include "input/wheel_target.h"
 #include <cstdio>
 
 using spin::WheelTarget;

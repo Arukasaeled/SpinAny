@@ -1,5 +1,5 @@
-#include "motion.h"
-#include "dock_hover.h"
+#include "scene/motion.h"
+#include "input/dock_hover.h"
 #include <cstdio>
 
 using namespace spin;

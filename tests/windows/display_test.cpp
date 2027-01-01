@@ -9,7 +9,7 @@ HRESULT testNotificationState(QUERY_USER_NOTIFICATION_STATE* state) {
 }
 }
 #define SHQueryUserNotificationState testNotificationState
-#include "main.cpp"
+#include "app/main.cpp"
 #undef SHQueryUserNotificationState
 #include <cstdio>
 #include <thread>

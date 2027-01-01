@@ -1,5 +1,5 @@
 // Real WGC/DComp HWNDs, only on the two fixtures created by this process.
-#include "layout.h"
+#include "scene/layout.h"
 #include "sample.h"
 #include <dwmapi.h>
 #include <roapi.h>

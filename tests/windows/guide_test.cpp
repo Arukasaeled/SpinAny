@@ -1,5 +1,5 @@
 // Drive the guide on a private desktop without sending global keystrokes.
-#include "help.h"
+#include "ui/help.h"
 #include <cstdio>
 #include <thread>
 

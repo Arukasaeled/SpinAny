@@ -1,5 +1,5 @@
 #include "motion.h"
-#include "config.h"
+#include "app/config.h"
 #include <numbers>
 
 namespace spin {

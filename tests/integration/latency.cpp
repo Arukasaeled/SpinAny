@@ -1,6 +1,6 @@
 // Optional desktop benchmark. No hooks or global input. Report CPU time through
 // submission, including any DXGI backpressure, not input-to-photon latency.
-#include "surface.h"
+#include "window/surface.h"
 #include "sample.h"
 #include <chrono>
 #include <dwmapi.h>

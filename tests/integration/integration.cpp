@@ -1,4 +1,4 @@
-#include "surface.h"
+#include "window/surface.h"
 #include "sample.h"
 #include <roapi.h>
 #include <dwmapi.h>

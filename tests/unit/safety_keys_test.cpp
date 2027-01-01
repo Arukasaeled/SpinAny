@@ -1,4 +1,4 @@
-#include "safety_keys.h"
+#include "input/safety_keys.h"
 #include <cassert>
 #include <cstdio>
 

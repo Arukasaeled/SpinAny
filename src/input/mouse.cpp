@@ -1,5 +1,5 @@
 #include "mouse.h"
-#include "config.h"
+#include "app/config.h"
 #include "safety_keys.h"
 #include "wheel_target.h"
 #include <atomic>

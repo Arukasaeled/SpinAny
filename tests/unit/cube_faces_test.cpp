@@ -1,4 +1,4 @@
-#include "cube_faces.h"
+#include "scene/cube_faces.h"
 #include <array>
 #include <cstdio>
 

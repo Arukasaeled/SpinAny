@@ -1,5 +1,5 @@
-#include "config.h"
-#include "system.h"
+#include "app/config.h"
+#include "app/system.h"
 #include <roapi.h>
 #include <cstdio>
 using namespace spin;

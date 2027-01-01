@@ -5,7 +5,7 @@ $json=Join-Path $directory.FullName 'config.json'
 try {
     '{"modifier":"Win+CapsLock","hoverMs":270,"collapseMs":1,"edgeWidth":84,"centerMove":false,"magnetic":false,"blacklist":["Config_Test.exe"]}' |
         Set-Content -LiteralPath $json -Encoding UTF8
-    Invoke-Compiler tests\windows\config_test.cpp src\config.cpp "/Fo$($directory.FullName)\\" "/Fe$exe" /link @libs
+    Invoke-Compiler tests\windows\config_test.cpp src\app\config.cpp "/Fo$($directory.FullName)\\" "/Fe$exe" /link @libs
     & $exe
     if ($LASTEXITCODE) {throw 'Configuration test failed'}
 } finally {

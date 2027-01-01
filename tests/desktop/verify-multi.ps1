@@ -156,7 +156,7 @@ try {
     Start-Sleep -Milliseconds 850
     Assert-State ((Test-Other) -and [ExProbe]::Similar([ExProbe]::Rect($plane),$explorerView,1)) 'back click returns to front'
 
-    # WM_COMMAND from here on. Command numbers follow src/menu.h and src/motion.h.
+    # WM_COMMAND from here on. Command numbers follow src/ui/menu.h and src/scene/motion.h.
     Send-Ex $control 0x111 56
     Move-ToSample $mx $my $other
     Wait-Ex { [ExProbe]::Rect($plane).W -lt .92*$explorerView.W } 'sun tracks left pointer'

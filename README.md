@@ -29,7 +29,16 @@
 
 在目标窗口上按住 **Ctrl + Alt**，轻点右键打开玩法菜单。按 **Ctrl + Alt + End** 恢复全部窗口并退出。
 
-想从源码构建可以查看[开发索引](docs/development.md#本地验证)。
+## 从源码运行
+
+使用 Visual Studio 2022 的 C++ x64 工具和 Windows 11 SDK 10.0.26100 或更新版本。在仓库根目录运行以下命令，生成 `build\SpinAny.exe` 并验证核心逻辑。
+
+```powershell
+powershell -File .\build.ps1 -Stage
+powershell -File .\tests\run-headless.ps1
+```
+
+程序从 [`src/app/main.cpp`](src/app/main.cpp) 启动。[`src/`](src/) 按功能组织源码，[`tools/`](tools/) 提供构建工具，[`tests/`](tests/) 收录测试，[`docs/`](docs/) 保存文档和展示图。各模块入口和 Windows 测试条件见[开发索引](docs/development.md)。
 
 ## 玩法展示
 

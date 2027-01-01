@@ -1,5 +1,5 @@
 #pragma once
-#include "surface.h"
+#include "window/surface.h"
 
 namespace spin {
 enum class Arrangement { Free, Cube, Fan };

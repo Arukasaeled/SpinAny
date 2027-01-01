@@ -1,5 +1,5 @@
 #include "menu.h"
-#include "config.h"
+#include "app/config.h"
 
 namespace spin {
 namespace {

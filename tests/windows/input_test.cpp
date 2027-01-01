@@ -1,5 +1,5 @@
 // A private desktop keeps the fixtures away from the active desktop.
-#include "input.h"
+#include "input/input.h"
 #include <imm.h>
 #include <windowsx.h>
 #include <atomic>
