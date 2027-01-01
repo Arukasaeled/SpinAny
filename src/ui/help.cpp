@@ -10,6 +10,13 @@ constexpr DWORD style = WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
 constexpr DWORD exStyle = WS_EX_DLGMODALFRAME;
 HWND help{};
 HFONT body{};
+GuideState guideState{};
+
+const wchar_t* guideTitle() {
+    if (guideState==GuideState::ManualPause) return L"SpinAny  ·  手势已暂停";
+    if (guideState==GuideState::AutoPause) return L"SpinAny  ·  手势已自动暂停";
+    return L"SpinAny  ·  操作指南";
+}
 
 void placeGuide(HWND window,UINT dpi,const RECT& work,const RECT* suggested=nullptr) {
     RECT frame{};
@@ -82,7 +89,9 @@ void draw(HWND hwnd, HDC dc) {
         RoundRect(dc,px(x),px(y),px(x+w),px(y+h),px(radius),px(radius));
     };
     text(L"SpinAny",title,ink,24,14,170,40);
-    text(L"松开组合键后，照常点击、滚动和打字。",body,muted,24,54,292,24);
+    const bool active=guideState==GuideState::Active;
+    text(active?L"松开组合键后，照常点击、滚动和打字。":L"暂停时，只有退出快捷键仍可用。",
+         body,muted,24,54,292,24);
     POINT back[]{{px(338),px(33)},{px(380),px(15)},{px(394),px(55)},{px(353),px(73)}};
     POINT front[]{{px(325),px(21)},{px(388),px(34)},{px(374),px(75)},{px(320),px(56)}};
     POINT edge[]{{px(332),px(28)},{px(380),px(38)},{px(379),px(42)},{px(331),px(31)}};
@@ -91,8 +100,9 @@ void draw(HWND hwnd, HDC dc) {
     SetDCBrushColor(dc,contrast?accent:RGB(224,244,255)); Polygon(dc,edge,4);
 
     block(highlight,24,91,376,68,13);
-    const auto keys=settings.modifier(L" + ");
-    SelectObject(dc,key);
+    const auto keys=active?settings.modifier(L" + "):
+        guideState==GuideState::ManualPause?L"手势已暂停":L"手势已自动暂停";
+    SelectObject(dc,active?key:strong);
     SetTextColor(dc,accent);
     constexpr UINT keyFormat=DT_WORDBREAK|DT_NOPREFIX;
     RECT keyBox{px(39),px(92),px(385),px(133)};
@@ -100,17 +110,21 @@ void draw(HWND hwnd, HDC dc) {
     DrawTextW(dc,keys.c_str(),-1,&keyBounds,keyFormat|DT_CALCRECT);
     keyBox.top+=(keyBox.bottom-keyBounds.bottom)/2;
     DrawTextW(dc,keys.c_str(),-1,&keyBox,keyFormat);
-    text(L"按住组合键，在窗口上轻点右键打开玩法菜单。",strong,accent,39,134,346,20);
+    const auto instruction=active?L"按住组合键，在窗口上轻点右键打开玩法菜单。":
+        guideState==GuideState::ManualPause?L"打开下方「玩法菜单」，选择「继续手势」。":
+            L"离开排除的应用或退出独占全屏后自动继续。";
+    text(instruction,strong,accent,39,134,346,20);
     constexpr const wchar_t* labels[]{L"平面旋转",L"透视倾斜",L"移动视图",L"缩放",L"临时回到原窗",L"恢复当前应用",L"全部恢复并退出"};
     const wchar_t* gestures[]{settings.centerMove?L"左拖边缘":L"左键拖动",L"右键拖动",settings.centerMove?L"左拖中心 / 中拖":L"中键拖动",L"滚动滚轮",L"按住空格",L"Backspace",L"End"};
     for (int i=0;i<7;++i) {
         int y=173+i*34+(i>=4?14:0);
-        text(labels[i],body,ink,28,y,138,26);
+        const bool enabled=active || i==6;
+        text(labels[i],body,enabled?ink:muted,28,y,138,26);
         block(keyBg,168,y,87,26,8);
         text(i>=4?L"Ctrl + Alt":L"组合键",i>=4?key:body,muted,168,y,87,26,DT_CENTER);
         text(L"+",key,muted,255,y,25,26,DT_CENTER);
-        block(gesture,280,y,116,26,8);
-        text(gestures[i],i>=5?key:body,accent,280,y,116,26,DT_CENTER);
+        block(enabled?gesture:keyBg,280,y,116,26,8);
+        text(gestures[i],i>=5?key:body,enabled?accent:muted,280,y,116,26,DT_CENTER);
     }
     for (int y:{312,430}) {
         RECT line{px(24),px(y),px(400),px(y)+1};
@@ -200,6 +214,15 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
 }
 } // namespace
 
+void setHelpState(GuideState state) {
+    if (guideState==state) return;
+    guideState=state;
+    if (help) {
+        SetWindowTextW(help,guideTitle());
+        InvalidateRect(help,nullptr,FALSE);
+    }
+}
+
 void showHelp(HWND owner, HICON icon, bool activate) {
     if (!help) {
         WNDCLASSW wc{};
@@ -215,7 +238,7 @@ void showHelp(HWND owner, HICON icon, bool activate) {
         monitor.cbSize = sizeof(monitor);
         const bool found=GetMonitorInfoW(MonitorFromPoint(cursor,MONITOR_DEFAULTTOPRIMARY),&monitor)!=FALSE;
         const auto& work = monitor.rcWork;
-        help = CreateWindowExW(exStyle, className, L"SpinAny  ·  操作指南", style, work.left, work.top,
+        help = CreateWindowExW(exStyle, className, guideTitle(), style, work.left, work.top,
                                width, height, owner, nullptr, wc.hInstance, nullptr);
         if (!help) return;
         SendMessageW(help,WM_SETTINGCHANGE,0,0);

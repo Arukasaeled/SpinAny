@@ -34,9 +34,15 @@ bool key(WPARAM vk,bool shift=false) {
 
 bool verify(HWND owner) {
     constexpr UINT menu=14, restore=12, exit=11;
+    spin::setHelpState(spin::GuideState::ManualPause);
     spin::showHelp(owner,nullptr,false);
     const HWND guide=GetWindow(owner,GW_ENABLEDPOPUP);
     CHECK(guide && guide!=owner && IsWindowVisible(guide) && !GetFocus());
+    const auto titleContains=[&](const wchar_t* phrase) {
+        wchar_t title[100]{};
+        return GetWindowTextW(guide,title,100)>0 && wcsstr(title,phrase);
+    };
+    CHECK(titleContains(L"手势已暂停"));
     MONITORINFO monitor{sizeof monitor};
     CHECK(GetMonitorInfoW(MonitorFromWindow(guide,MONITOR_DEFAULTTONEAREST),&monitor));
     const auto& work=monitor.rcWork;
@@ -80,6 +86,10 @@ bool verify(HWND owner) {
     CHECK(hasFocus(menu));
     CHECK(pressEnter(menu));
     CHECK(key(VK_TAB) && hasFocus(restore) && pressEnter(restore));
+    spin::setHelpState(spin::GuideState::AutoPause);
+    CHECK(titleContains(L"自动暂停") && hasFocus(restore) && fits());
+    spin::setHelpState(spin::GuideState::Active);
+    CHECK(titleContains(L"操作指南") && hasFocus(restore) && fits());
     CHECK(key(VK_TAB) && hasFocus(exit) && pressEnter(exit));
     CHECK(key(VK_TAB) && hasFocus(menu));
     CHECK(key(VK_TAB,true) && hasFocus(exit));
@@ -120,6 +130,6 @@ int main() {
     });
     driver.join();
     if (desktop) CloseDesktop(desktop);
-    if (passed) std::puts("Guide display and work-area bounds, Enter, Tab, reverse Tab and Escape passed on a private desktop.");
+    if (passed) std::puts("Guide pause status, display bounds, Enter, Tab, reverse Tab and Escape passed on a private desktop.");
     return passed ? 0 : 1;
 }

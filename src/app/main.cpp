@@ -354,6 +354,7 @@ void foreground(HWND fg,bool switched) {
         }
     }
     const bool quiet=manualPause || excludedForeground || fullScreen;
+    setHelpState(manualPause?GuideState::ManualPause:quiet?GuideState::AutoPause:GuideState::Active);
     if (paused!=quiet) {
         dismissPopup();
         paused=quiet;
