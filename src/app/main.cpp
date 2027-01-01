@@ -981,8 +981,8 @@ int run(HINSTANCE instance,bool quiet) {
     if (!controller || !spare) return 1;
     Veil::recover();
     theme(controller);
-    const auto configError=loadSettings();
-    bool active=waitForTray() && startMouse(controller);
+    const auto configError=readSettings(settings);
+    bool active=waitForTray() && startMouse(controller,settings.keys);
     if (active) {
         auto watch=[](DWORD event) {
             return SetWinEventHook(event,event,nullptr,eventProc,0,0,WINEVENT_OUTOFCONTEXT);

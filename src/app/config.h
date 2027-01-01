@@ -21,6 +21,7 @@ struct Settings {
     }
 };
 inline Settings settings;
-// Empty on success, otherwise a diagnostic without user-supplied values.
-std::wstring loadSettings();
+// A missing file selects defaults. A read or parse error leaves the caller's
+// settings unchanged and returns a diagnostic without user-supplied values.
+std::wstring readSettings(Settings& output);
 }

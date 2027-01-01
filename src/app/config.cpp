@@ -29,7 +29,7 @@ unsigned modifierKeys(const std::wstring& text) {
 }
 }
 
-std::wstring loadSettings() {
+std::wstring readSettings(Settings& output) {
     using namespace winrt::Windows::Data::Json;
     wchar_t path[32768]{};
     DWORD n=GetModuleFileNameW(nullptr,path,ARRAYSIZE(path));
@@ -39,7 +39,10 @@ std::wstring loadSettings() {
     file+=L"config.json";
     HANDLE h=CreateFileW(file.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
     if (h==INVALID_HANDLE_VALUE) {
-        if (GetLastError()==ERROR_FILE_NOT_FOUND) return {};
+        if (GetLastError()==ERROR_FILE_NOT_FOUND) {
+            output=Settings{};
+            return {};
+        }
         return L"无法打开文件";
     }
     std::string bytes(65537,0);
@@ -85,7 +88,7 @@ std::wstring loadSettings() {
                 s.blacklist.emplace_back(name.c_str(),name.size());
             }
         }
-        settings=std::move(s);
+        output=std::move(s);
         return {};
     } catch (const winrt::hresult_error&) { return invalid(); }
 }

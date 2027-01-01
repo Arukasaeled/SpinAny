@@ -1,5 +1,4 @@
 #include "mouse.h"
-#include "app/config.h"
 #include "safety_keys.h"
 #include "wheel_target.h"
 #include <atomic>
@@ -10,6 +9,8 @@ namespace {
 HWND sink, pressedView;
 std::atomic_bool hosted, inMenu, cancelPending;
 std::atomic_bool bypass;
+// The UI owns Settings. Publish only the binding needed by the hook thread.
+std::atomic_uint binding;
 DedicatedModifiers special;
 bool spaceHeld;
 SafetyKeys safetyKeys;
@@ -44,7 +45,7 @@ unsigned modifiers() {
     return special.held() | (pressed(VK_CONTROL)?1:0) | (pressed(VK_MENU)?2:0) |
            (pressed(VK_LWIN)||pressed(VK_RWIN)?4:0) | (pressed(VK_SHIFT)?8:0);
 }
-bool matches(unsigned state) { return (settings.keys&state)==settings.keys; }
+bool matches(unsigned state,unsigned keys) { return keys && (keys&state)==keys; }
 UINT keyFlags() {
     return (pressed(VK_CONTROL)?MK_CONTROL:0) | (pressed(VK_SHIFT)?MK_SHIFT:0);
 }
@@ -87,7 +88,7 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
     applyCancellation();
     if (msg==WM_XBUTTONDOWN || msg==WM_XBUTTONUP) {
         const unsigned side=HIWORD(e.mouseData)==XBUTTON1?32:64;
-        if (special.handle(side,msg==WM_XBUTTONDOWN,(settings.keys&side)!=0,bypass)) {
+        if (special.handle(side,msg==WM_XBUTTONDOWN,(binding.load()&side)!=0,bypass)) {
             if (msg==WM_XBUTTONUP) wheelTarget.clear();
             PostMessageW(sink,chordChanged,0,0);
             return true;
@@ -195,17 +196,19 @@ LRESULT CALLBACK modifierKey(int code,WPARAM msg,LPARAM data) {
     if ((vk==VK_BACK || vk==VK_END) &&
         safetyKeys.handle(vk,isDown,bypass,pressed(VK_CONTROL) && pressed(VK_MENU),pressed(vk),hosted,
             [](UINT key) { return PostMessageW(sink,safetyKey,key,0)!=FALSE; })) return 1;
-    if (bit==16 && special.handle(bit,isDown,(settings.keys&bit)!=0,bypass,pressed(vk))) {
+    const unsigned keys=binding.load();
+    if (bit==16 && special.handle(bit,isDown,(keys&bit)!=0,bypass,pressed(vk))) {
         if (!isDown) wheelTarget.clear();
         PostMessageW(sink,chordChanged,0,0);
         return 1;
     }
-    if (bit && (settings.keys&bit)) {
+    if (keys&bit) {
         if (!isDown) wheelTarget.clear();
         if (!bypass && hosted) PostMessageW(sink,chordChanged,0,0);
     }
     if (bypass && !spaceHeld) return CallNextHookEx(nullptr,code,msg,data);
-    const bool entering=isDown && (settings.keys&bit) && matches(modifiers()|bit) && !modifierHeld();
+    const unsigned before=isDown && (keys&bit)?modifiers():0;
+    const bool entering=isDown && (keys&bit) && matches(before|bit,keys) && !matches(before,keys);
     if (vk==VK_SPACE) {
         const bool down=msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN;
         // Keep just Space held. Releasing Ctrl/Alt leaves native clicks and
@@ -253,9 +256,13 @@ DWORD WINAPI listen(void*) {
 }
 } // namespace
 
-bool modifierHeld() { return !bypass && matches(modifiers()); }
+bool modifierHeld() { return !bypass && matches(modifiers(),binding.load()); }
+void setMouseModifiers(unsigned keys) {
+    if (binding.exchange(keys)!=keys) cancelMouse();
+}
 void bypassMouse(bool paused) { bypass=paused; }
-bool startMouse(HWND controller) {
+bool startMouse(HWND controller,unsigned keys) {
+    binding=keys;
     sink=controller;
     ready=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     if (!ready) return false;

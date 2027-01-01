@@ -39,7 +39,7 @@ try {
     [IO.File]::AppendAllText($json,' ')
     & $exe '64 KiB'
     if ($LASTEXITCODE) {throw 'An oversized configuration must be rejected'}
-    Write-Host 'Defaults, field diagnostics, UTF-8 and file size checks passed.'
+    Write-Host 'Defaults, preservation on failure, field diagnostics, UTF-8 and file size checks passed.'
 } finally {
     foreach ($name in 'config_test.exe','config.json') {
         $file=Join-Path $directory.FullName $name
