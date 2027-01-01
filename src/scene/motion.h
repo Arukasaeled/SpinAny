@@ -64,7 +64,7 @@ public:
     bool drag(Point cursor, Bounds desktop, uint32_t now);
     void end(Bounds work, uint32_t now);
     void interrupt(Bounds work, uint32_t now);
-    void zoom(int delta);
+    bool zoom(int delta);
     void flip();
     void toggleInertia();
     void select(Effect which, Bounds work, Point uv={.5,.07});

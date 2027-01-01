@@ -30,7 +30,7 @@ public:
     void begin(Gesture gesture,POINT p);
     void drag(POINT p);
     void end() { gesture_=Gesture::None; }
-    void zoom(int delta);
+    bool zoom(int delta);
     void project(Point translation={});
 };
 } // namespace spin

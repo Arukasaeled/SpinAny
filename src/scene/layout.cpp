@@ -167,8 +167,11 @@ void Layout::drag(POINT p) {
     }
     project();
 }
-void Layout::zoom(int delta) {
-    pose_.scale=std::clamp(pose_.scale*std::pow(1.12,delta/120.),.25,2.);
+bool Layout::zoom(int delta) {
+    const double next=std::clamp(pose_.scale*std::pow(1.12,delta/120.),.25,2.);
+    if (next==pose_.scale) return false;
+    pose_.scale=next;
     project();
+    return true;
 }
 } // namespace spin

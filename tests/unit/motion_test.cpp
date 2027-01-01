@@ -71,6 +71,28 @@ void rotation() {
     CHECK(settle(m) && !m.back() && m.place.pose.flip==0);
 }
 
+void zoomLimits() {
+    for (int direction : {-1,1}) {
+        auto m=panel();
+        m.zoom(direction*4800);
+        const auto limit=direction<0?Plane::minScale:Plane::maxScale;
+        CHECK(m.place.pose.scale==limit && settle(m));
+        m.zoom(direction*120);
+        CHECK(!m.awake() && m.place.pose.scale==limit);
+        m.zoom(-direction*30);
+        CHECK(m.awake() && m.place.pose.scale!=limit);
+    }
+    // At minimum card width the stored expanded scale can still change.
+    auto card=panel(middle,{1600,900});
+    card.select(Effect::Shutter,work);
+    card.dockAt(work,0);
+    CHECK(settle(card) && card.place.pose.scale==Plane::minScale);
+    card.zoom(-120);
+    CHECK(settle(card));
+    card.select(Effect::None,work);
+    CHECK(std::abs(card.place.pose.scale-1./1.12)<1e-8);
+}
+
 void interruptedDrag() {
     auto m=panel();
     m.toggleInertia();
@@ -381,6 +403,7 @@ void gravity() {
 
 int main() {
     rotation();
+    zoomLimits();
     interruptedDrag();
     softSurfaces();
     watchers();

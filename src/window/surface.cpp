@@ -551,9 +551,10 @@ void Surface::drag(POINT p,DWORD now) {
 void Surface::end(DWORD now) {
     motion_.end(workArea(motion_.place.center),now);
 }
-void Surface::zoom(int delta) {
-    motion_.zoom(delta);
+bool Surface::zoom(int delta) {
+    if (!motion_.zoom(delta)) return false;
     invalidate();
+    return true;
 }
 
 bool Surface::animating() const {

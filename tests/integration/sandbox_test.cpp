@@ -133,6 +133,13 @@ bool run() {
     two.zoom(-120);
     REQUIRE(two.refresh(false)==S_OK && cornerHits());
     std::puts("Two live windows: independent capture, gestures and clicks passed.");
+    two.zoom(-4800);
+    REQUIRE(two.refresh(false)==S_OK && two.motion().place.pose.scale==Plane::minScale);
+    two.zoom(-120);
+    REQUIRE(!two.dirty() && two.refresh(false)==S_FALSE);
+    two.upright();
+    two.zoom(-120);
+    REQUIRE(two.refresh(false)==S_OK);
 
     REQUIRE(SUCCEEDED(tile.share(one)));
     tile.crop({0,0,.5,1});
@@ -238,6 +245,13 @@ bool run() {
     auto first=at(two,70,40);
     group.begin(Gesture::Roll,{0,0}); group.drag({52,-50}); group.end();
     REQUIRE(draw() && first.x!=at(two,70,40).x);
+    group.zoom(-4800);
+    REQUIRE(draw());
+    group.zoom(-120);
+    REQUIRE(!one.dirty() && !two.dirty() && !tile.dirty());
+    group.zoom(30);
+    REQUIRE(one.dirty() && two.dirty() && tile.dirty());
+    std::puts("Repeated wheel input at the single-view and fan limits needed no redraw.");
     group.clear();
     REQUIRE(draw() && std::abs(one.motion().place.pose.yaw-.396)<1e-5);
     std::puts("Cube culling, front/back input, rotation, fan lift and independent pose restoration passed.");

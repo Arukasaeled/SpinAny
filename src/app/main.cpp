@@ -771,16 +771,16 @@ void peek(bool show) {
 
 void start(UINT message,HWND target,POINT p,int delta) {
     if (!target || menuOpen || quitting || nativeView || paused) return;
+    if (message==wheelZoom && !delta) return;
     if (activeExpandedHwnd) collapseActive();
     auto* v=find(target);
     if (!v) v=bySource(target);
     if (!v) v=add(target);
     if (!v) return;
     select(v,message!=wheelZoom);
+    if (message==wheelZoom && !(v->grouped()?layout.zoom(delta):v->zoom(delta))) return;
     if (v->motion().effect()==Effect::Gravity) wakeStack();
     if (message==wheelZoom) {
-        if (v->grouped()) layout.zoom(delta);
-        else v->zoom(delta);
         schedule();
     } else {
         auto mode=message==startRoll?Gesture::Roll:message==startTilt?Gesture::Tilt:Gesture::Move;

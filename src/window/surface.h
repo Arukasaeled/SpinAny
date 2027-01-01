@@ -117,7 +117,7 @@ public:
     void begin(Gesture mode, POINT p, DWORD now=GetTickCount());
     void drag(POINT p, DWORD now=GetTickCount());
     void end(DWORD now=GetTickCount());
-    void zoom(int delta);
+    bool zoom(int delta);
     void tick(double dt, POINT cursor, bool over, bool chord);
     void wakeGravity() { if (motion_.effect()==Effect::Gravity) motion_.wake(); }
     void wakeShutter() { if (motion_.effect()==Effect::Shutter) motion_.wake(); }

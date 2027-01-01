@@ -166,13 +166,18 @@ void Motion::interrupt(Bounds work,uint32_t now) {
     rate_={};
 }
 
-void Motion::zoom(int delta) {
+bool Motion::zoom(int delta) {
     const double factor=std::pow(1.12,delta/120.);
     auto scale=[&](double s){return std::clamp(s*factor,Plane::minScale,Plane::maxScale);};
-    place.pose.scale=scale(place.pose.scale);
-    rest_.pose.scale=scale(rest_.pose.scale);
+    const double next=scale(place.pose.scale),rest=scale(rest_.pose.scale);
+    // A narrow shutter can be at minimum scale while its expanded view
+    // still has room to shrink. Keep the two limits independent.
+    if (next==place.pose.scale && (!watchesMouse() || rest==rest_.pose.scale)) return false;
+    place.pose.scale=next;
+    rest_.pose.scale=rest;
     if (effect_==Effect::Pin) holdPin();
     wake();
+    return true;
 }
 
 void Motion::flip() {
