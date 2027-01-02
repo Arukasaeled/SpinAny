@@ -8,7 +8,7 @@ struct Settings {
     static constexpr const wchar_t* keyNames[]{L"Ctrl",L"Alt",L"Win",L"Shift",L"CapsLock",L"XButton1",L"XButton2"};
     unsigned keys=3;
     int hoverMs=150, collapseMs=300, edgeWidth=112, zoomPercent=12;
-    bool magnetic=true, centerMove=true;
+    bool magnetic=true, centerMove=true, zoomAtCursor=true;
     std::vector<std::wstring> blacklist;
 
     double zoomMultiplier(int delta) const {

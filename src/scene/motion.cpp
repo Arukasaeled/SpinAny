@@ -166,7 +166,7 @@ void Motion::interrupt(Bounds work,uint32_t now) {
     rate_={};
 }
 
-bool Motion::zoom(int delta,Point focus) {
+bool Motion::zoom(int delta,std::optional<Point> focus) {
     const double factor=settings.zoomMultiplier(delta);
     auto scale=[&](double s){return std::clamp(s*factor,Plane::minScale,Plane::maxScale);};
     const double previous=place.pose.scale;
@@ -176,16 +176,16 @@ bool Motion::zoom(int delta,Point focus) {
     if (next==place.pose.scale && (!watchesMouse() || rest==rest_.pose.scale)) return false;
     place.pose.scale=next;
     rest_.pose.scale=rest;
-    if (effect_==Effect::Pin || watchesMouse()) {
-        if (effect_==Effect::Pin) holdPin();
-        wake();
-    } else {
+    if (effect_==Effect::Pin) holdPin();
+    else if (focus && settings.zoomAtCursor && !watchesMouse()) {
         // Focal length changes with scale, so projected distances from the
         // center grow by the same ratio even for a tilted or folded view.
         const double ratio=next/previous;
-        translate({(1-ratio)*(focus.x-place.center.x),
-                   (1-ratio)*(focus.y-place.center.y)});
+        translate({(1-ratio)*(focus->x-place.center.x),
+                   (1-ratio)*(focus->y-place.center.y)});
+        return true;
     }
+    wake();
     return true;
 }
 

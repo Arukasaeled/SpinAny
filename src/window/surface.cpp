@@ -575,7 +575,7 @@ void Surface::drag(POINT p,DWORD now) {
 void Surface::end(DWORD now) {
     motion_.end(workArea(motion_.place.center),now);
 }
-bool Surface::zoom(int delta,Point focus) {
+bool Surface::zoom(int delta,std::optional<Point> focus) {
     if (!motion_.zoom(delta,focus)) return false;
     invalidate();
     return true;

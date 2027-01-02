@@ -6,5 +6,6 @@
   "collapseMs": 300,
   "edgeWidth": 112,
   "zoomPercent": 12,
+  "zoomAtCursor": true,
   "blacklist": []
 }

@@ -81,6 +81,8 @@ std::wstring readSettings(Settings& output) {
         s.magnetic=root.GetNamedBoolean(field,s.magnetic);
         field=L"centerMove";
         s.centerMove=root.GetNamedBoolean(field,s.centerMove);
+        field=L"zoomAtCursor";
+        s.zoomAtCursor=root.GetNamedBoolean(field,s.zoomAtCursor);
         field=L"blacklist";
         if (root.HasKey(field)) {
             for (auto item:root.GetNamedArray(field)) {

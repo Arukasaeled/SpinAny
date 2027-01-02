@@ -202,7 +202,8 @@ bool verifyReload(HWND app) {
     UpdateWindow(guide);
     notification.clear();
     const bool reloaded=choose(MenuOrigin::Guide,reloadId);
-    const bool updated=!paused && settings.keys==12 && settings.edgeWidth==160 && settings.zoomPercent==20 && !settings.magnetic &&
+    const bool updated=!paused && settings.keys==12 && settings.edgeWidth==160 && settings.zoomPercent==20 &&
+        !settings.zoomAtCursor && !settings.magnetic &&
         wcsstr(icon.szTip,L"Win+Shift") && notification.find(L"Win + Shift")!=std::wstring::npos;
     const bool keptGuide=IsWindowVisible(guide) && GetUpdateRect(guide,nullptr,FALSE);
     hideHelp();
@@ -307,7 +308,7 @@ bool verifyLiveReload() {
         MSG message{};
         while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
     }
-    auto verifyWheel=[&](Surface& view,double factor) {
+    auto verifyWheel=[&](Surface& view,double factor,std::optional<Point> center={}) {
         const auto plane=view.plane();
         const auto screen=plane.project({.31,.62});
         const POINT pointer{std::lround(screen.x),std::lround(screen.y)};
@@ -315,32 +316,41 @@ bool verifyLiveReload() {
         Point uv{};
         if (!plane.pick(origin,uv)) return false;
         const Point marker{.67,.45};
-        const auto distance=[&](Point p) { return std::hypot(p.x-origin.x,p.y-origin.y); };
-        const double before=distance(plane.project(marker));
+        const Point anchor=center.value_or(origin);
+        auto matches=[&](const Plane& result,double scale) {
+            for (Point probe:{uv,marker}) {
+                const auto before=plane.project(probe);
+                const Point expected{std::lerp(anchor.x,before.x,scale),
+                                     std::lerp(anchor.y,before.y,scale)};
+                const auto actual=result.project(probe);
+                if (std::hypot(actual.x-expected.x,actual.y-expected.y)>=1e-6) return false;
+            }
+            return true;
+        };
         auto send=[&](short delta) {
             SendMessageW(controller,wheelZoom,reinterpret_cast<WPARAM>(view.overlay()),
                          wheelZoomParams(pointer,delta));
         };
         send(120);
-        const auto zoomed=view.plane();
-        const bool grew=distance(zoomed.project(uv))<1e-6 &&
-                        std::abs(distance(zoomed.project(marker))-before*factor)<1e-6;
+        const bool grew=matches(view.plane(),factor);
         send(-120);
-        const auto restoredPlane=view.plane();
-        return grew && distance(restoredPlane.project(uv))<1e-6 &&
-               std::abs(distance(restoredPlane.project(marker))-before)<1e-6;
+        return grew && matches(view.plane(),1);
     };
-    bool single=false,kept=false,originalVisible=false;
+    bool single=false,fan=false,centered=false,kept=false,originalVisible=false;
     if (first && bySource(sample.hwnd)==first && first->ready()) single=verifyWheel(*first,1.12);
     if (single && add(nullptr,first)) {
+        const auto work=workArea(first->motion().place.center);
+        const Point center{(work.left+work.right)*.5,(work.top+work.bottom)*.5};
         arrange(Arrangement::Fan,*first);
         showPending();
         const auto cards=layout.cards();
+        fan=cards.size()==2 && cards[0]->visible() && cards[1]->visible() &&
+            verifyWheel(*cards[0],1.12);
         SendMessageW(controller,WM_COMMAND,reloadId,0);
         kept=settings.keys==12 && layout.kind()==Arrangement::Fan && cards.size()==2 &&
             layout.cards()==cards && cards[0]->visible() && cards[1]->visible() &&
             GetPropW(sample.hwnd,L"SpinAny.Veil");
-        if (kept) kept=verifyWheel(*cards[0],1.2);
+        centered=kept && !settings.zoomAtCursor && verifyWheel(*cards[0],1.2,center);
         Settings next=settings;
         next.blacklist={L"fixture.exe"};
         applySettings(std::move(next));
@@ -349,9 +359,10 @@ bool verifyLiveReload() {
             GetWindowLongW(sample.hwnd,GWL_EXSTYLE)==style;
     }
     restoreAll();
-    std::printf("Wheel pointer stayed fixed for single view=%d and reloaded fan=%d\n",single,kept);
+    std::printf("Wheel pointer anchored single view=%d and fan=%d, fan used center and new sensitivity after reload=%d\n",
+        single,fan,centered);
     std::printf("Live reload kept both fan views=%d, new exclusion restored original=%d\n",kept,originalVisible);
-    return kept && originalVisible;
+    return single && fan && centered && kept && originalVisible;
 }
 
 bool verify(bool live=false) {

@@ -237,6 +237,7 @@ bool run(bool boundsOnly=false) {
         return box.right-box.left;
     };
     const int unzoomed=width(one),previousZoom=settings.zoomPercent;
+    const bool previousFocus=settings.zoomAtCursor;
     settings.zoomPercent=20;
     const Point cubeUv{.32,.61};
     const Point cubeFocus=one.plane().project(cubeUv);
@@ -248,7 +249,18 @@ bool run(bool boundsOnly=false) {
     const int restored=width(one);
     const Point cubeAfterRestore=one.plane().project(cubeUv);
     REQUIRE(std::hypot(cubeAfterRestore.x-cubeFocus.x,cubeAfterRestore.y-cubeFocus.y)<1e-7);
+    settings.zoomAtCursor=false;
+    const Point cubePoint=one.plane().project(cubeUv);
+    const Bounds work=workArea(one.motion().place.center);
+    const Point layoutCenter{(work.left+work.right)*.5,(work.top+work.bottom)*.5};
+    const Point expectedCenter{layoutCenter.x+(cubePoint.x-layoutCenter.x)*1.2,
+                               layoutCenter.y+(cubePoint.y-layoutCenter.y)*1.2};
+    REQUIRE(zoomGroup.zoom(120,cubePoint));
+    const Point centeredZoom=one.plane().project(cubeUv);
+    REQUIRE(std::hypot(centeredZoom.x-expectedCenter.x,centeredZoom.y-expectedCenter.y)<1e-6);
+    REQUIRE(zoomGroup.zoom(-120,cubePoint));
     settings.zoomPercent=previousZoom;
+    settings.zoomAtCursor=previousFocus;
     const double ratio=double(increased)/unzoomed;
     REQUIRE(std::abs(ratio-1.2)<.025 && std::abs(restored-unzoomed)<=1);
     zoomGroup.clear();
@@ -256,7 +268,7 @@ bool run(bool boundsOnly=false) {
     for (Surface* view:{&one,&two,&tile})
         if (view->dirty()) REQUIRE(SUCCEEDED(view->refresh(false)));
     REQUIRE(pump(80));
-    std::puts("Cube zoom followed the configured wheel percentage and returned to its original scale.");
+    std::puts("Cube zoom tested pointer and center anchors, followed sensitivity and restored its original scale.");
     if (boundsOnly) return true;
     tracked=nullptr;
     int both=0;

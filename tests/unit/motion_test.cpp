@@ -122,8 +122,19 @@ void zoomAroundFocus() {
     auto pinned=panel();
     pinned.select(Effect::Pin,work,{.29,.22});
     const auto pin=pinned.plane().project(pinned.pin);
-    CHECK(pinned.zoom(120,{middle.x+80,middle.y-40}));
+    CHECK(pinned.zoom(120,Point{middle.x+80,middle.y-40}));
     CHECK(near(pinned.plane().project(pinned.pin),pin,1e-8));
+
+    const bool cursorZoom=settings.zoomAtCursor;
+    settings.zoomAtCursor=false;
+    auto centered=panel();
+    centered.place.pose={.43,.37,-.51,1,0};
+    const auto centeredFocus=centered.plane().project(uv);
+    const auto centeredOrigin=centered.place.center;
+    CHECK(centered.zoom(120,centeredFocus));
+    CHECK(near(centered.place.center,centeredOrigin,1e-8));
+    CHECK(!near(centered.plane().project(uv),centeredFocus,1e-4));
+    settings.zoomAtCursor=cursorZoom;
 }
 
 void interruptedDrag() {

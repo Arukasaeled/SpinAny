@@ -128,8 +128,7 @@ public:
     void begin(Gesture mode, POINT p, DWORD now=GetTickCount());
     void drag(POINT p, DWORD now=GetTickCount());
     void end(DWORD now=GetTickCount());
-    bool zoom(int delta) { return zoom(delta,motion_.place.center); }
-    bool zoom(int delta,Point focus);
+    bool zoom(int delta,std::optional<Point> focus={});
     void tick(double dt, POINT cursor, bool over, bool chord);
     void wakeGravity() { if (motion_.effect()==Effect::Gravity) motion_.wake(); }
     void wakeShutter() { if (motion_.effect()==Effect::Shutter) motion_.wake(); }

@@ -3,6 +3,7 @@
 #include "cloth.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace spin {
 
@@ -64,8 +65,7 @@ public:
     bool drag(Point cursor, Bounds desktop, uint32_t now);
     void end(Bounds work, uint32_t now);
     void interrupt(Bounds work, uint32_t now);
-    bool zoom(int delta) { return zoom(delta,place.center); }
-    bool zoom(int delta,Point focus);
+    bool zoom(int delta,std::optional<Point> focus={});
     void flip();
     void toggleInertia();
     void select(Effect which, Bounds work, Point uv={.5,.07});

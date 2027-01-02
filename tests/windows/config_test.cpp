@@ -14,11 +14,11 @@ int wmain(int argc,wchar_t** argv) {
     const auto error=readSettings(candidate);
     const bool isolated=settings.keys==3 && settings.hoverMs==150 && settings.collapseMs==300 &&
         settings.edgeWidth==112 && settings.zoomPercent==12 && settings.magnetic &&
-        settings.centerMove && settings.blacklist.empty();
+        settings.centerMove && settings.zoomAtCursor && settings.blacklist.empty();
     if (argc==2) {
         const bool defaults=candidate.keys==3 && candidate.hoverMs==150 && candidate.collapseMs==300 &&
             candidate.edgeWidth==112 && candidate.zoomPercent==12 && candidate.magnetic &&
-            candidate.centerMove && candidate.blacklist.empty();
+            candidate.centerMove && candidate.zoomAtCursor && candidate.blacklist.empty();
         const bool lowZoom=!wcscmp(argv[1],L"zoom-low");
         const bool unchanged=candidate.keys==64 && candidate.hoverMs==1200 && candidate.edgeWidth==280 &&
             candidate.zoomPercent==37 && candidate.blacklist.size()==1 &&
@@ -35,7 +35,7 @@ int wmain(int argc,wchar_t** argv) {
     const bool ok=isolated && error.empty() && settings.keys==20 && settings.modifier()==L"Win+CapsLock" &&
         settings.modifier(L" + ")==L"Win + CapsLock" && settings.hoverMs==270 &&
         settings.collapseMs==100 && settings.edgeWidth==84 && settings.zoomPercent==50 && !settings.centerMove &&
-        !settings.magnetic && settings.blacklist.size()==1;
+        !settings.zoomAtCursor && !settings.magnetic && settings.blacklist.size()==1;
     HWND h=CreateWindowW(L"STATIC",L"",WS_POPUP,0,0,10,10,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     const bool blacklist=h && excluded(h);
     settings.blacklist.clear();
