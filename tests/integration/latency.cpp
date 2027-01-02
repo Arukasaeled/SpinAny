@@ -1,4 +1,4 @@
-// Optional desktop benchmark. No hooks or global input. Report CPU time through
+// Optional desktop benchmark. No hooks or global input. Report elapsed time through
 // submission, including any DXGI backpressure, not input-to-photon latency.
 #include "window/surface.h"
 #include "sample.h"
@@ -36,7 +36,7 @@ static bool run(HWND overlay) {
         Sleep(10);
     }
     if (!view.ready()) return false;
-    printf("%dx%d, 96 updates per path. CPU ms including submit, DwmFlush outside timing.\n",w,h);
+    printf("%dx%d, 96 updates per path. Elapsed ms through submit, DwmFlush outside timing.\n",w,h);
     auto measure=[&](const char* label,Gesture mode,POINT shift,int range) {
         view.upright();
         view.offset(xy(shift));
