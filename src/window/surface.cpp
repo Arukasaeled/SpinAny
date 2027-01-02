@@ -162,6 +162,7 @@ void Surface::close() {
     region_={};
     arranged_.reset();
     displayed_.reset();
+    clip_.reset();
     lastTitle_.clear();
     shown_=dirty_=paintOnly_=grouped_=fitted_=reversed_=rectangular_=false;
     overlayBoundsValid_=false;
@@ -290,7 +291,7 @@ HRESULT Surface::draw() {
         displayed_=plane();
         if (previous_) displayed_=previous_->tween(*displayed_,1-std::pow(1-elapsed_/.2,3));
     }
-    auto vp=displayed_->bounds(), clip=desktop();
+    auto vp=displayed_->bounds(), clip=clip_.value_or(desktop());
     // A split near the desktop edge can put a whole tile outside the monitors.
     // Recover that tile without tearing down its siblings and shared capture.
     RECT bounds{vp.left,vp.top,vp.right,vp.bottom};
@@ -429,7 +430,7 @@ HRESULT Surface::native(bool show,bool activate) {
     return S_OK;
 }
 
-void Surface::arrange(Plane flat,float depth,bool fit,Point translation) {
+void Surface::arrange(Plane flat,float depth,bool fit,Point translation,std::optional<Bounds> clip) {
     const bool moved=(translation.x || translation.y) && grouped_ && arranged_ &&
                      moveDisplayed(flat,translation,desktop());
     if (!grouped_) resetInput();
@@ -438,7 +439,13 @@ void Surface::arrange(Plane flat,float depth,bool fit,Point translation) {
     arranged_=std::move(flat);
     depth_=depth;
     fitted_=fit;
+    clip_=clip;
     if (!moved) invalidate();
+}
+
+void Surface::elevate() {
+    SetWindowPos(overlay_,HWND_TOPMOST,0,0,0,0,
+        SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER);
 }
 
 void Surface::shelve() {
@@ -457,6 +464,7 @@ void Surface::detach() {
     grab(false);
     if (pinned_) pin(true);
     arranged_.reset();
+    clip_.reset();
     invalidate();
     order();
 }

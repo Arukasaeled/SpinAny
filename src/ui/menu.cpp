@@ -35,7 +35,7 @@ std::wstring name(Surface& view) {
 } // namespace
 
 UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surface*>& views,
-                   Arrangement layout,MenuMode mode) {
+                   Arrangement layout,MenuMode mode,bool arcRailEnabled) {
     HMENU m=CreatePopupMenu();
     if (!m) return 0;
     const bool recovery=mode==MenuMode::Recovery || mode==MenuMode::ManualPause;
@@ -112,6 +112,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
         })>=2;
         item(space,cubeId,L"窗口魔方",layout==Arrangement::Cube,canArrange);
         item(space,fanId,L"折扇",layout==Arrangement::Fan,canArrange);
+        item(space,arcRailId,L"侧边弧形任务轨",arcRailEnabled);
         item(space,recentId,L"一键收纳最近 3 窗");
         item(space,detachId,L"解散布局",false,group);
         sub(m,space,L"多窗空间布局");

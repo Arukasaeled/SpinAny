@@ -1,5 +1,6 @@
 #include "ui/menu.h"
 #include "scene/cube_faces.h"
+#include "scene/arc_rail.h"
 #include "system.h"
 #include "ui/hint.h"
 #include "input/mouse.h"
@@ -32,6 +33,10 @@ Clock::time_point lastTick;
 std::vector<std::unique_ptr<Surface>> views;
 std::vector<HWND> temporary;
 Layout layout;
+struct RailCard { HWND source{}, view{}; ArcCardPose applied{}; };
+std::vector<RailCard> railCards;
+ArcRail arcRail;
+Bounds railWork{};
 bool menuOpen,quitting,paused,manualPause,excludedForeground,fullScreen;
 HWND lastApp{};
 std::optional<HWND> popupTarget;
@@ -49,6 +54,12 @@ struct {
 std::vector<HWND> recent;
 constexpr UINT foregroundEvent=WM_APP+19, lostWindow=WM_APP+20;
 void syncCards();
+void syncArcRail();
+void disableArcRail();
+void focusRailSource(HWND source);
+void enableArcRail(Surface& focus);
+bool railView(HWND hwnd);
+void select(Surface* view,bool activate=true);
 void collapseActive();
 void foreground(HWND fg,bool switched=true);
 void CALLBACK eventProc(HWINEVENTHOOK,DWORD event,HWND h,LONG object,LONG child,DWORD,DWORD) {
@@ -154,25 +165,27 @@ Surface* bySource(HWND hwnd) {
     return nullptr;
 }
 bool transient(HWND hwnd) {
-    return std::find(temporary.begin(),temporary.end(),hwnd)!=temporary.end();
+    return std::find(temporary.begin(),temporary.end(),hwnd)!=temporary.end() || railView(hwnd);
 }
 Surface* selected(bool underCursor=false) {
     if (underCursor) {
         POINT p{};
         if (GetCursorPos(&p)) {
             HWND hit=GetAncestor(WindowFromPoint(p),GA_ROOT);
-            if (auto* v=find(hit)) return v;
+            if (auto* v=find(hit)) return railView(hit)?bySource(v->source()):v;
             if (auto* v=bySource(hit)) return v;
         }
     }
     if (auto* v=find(current)) return v;
-    return views.empty()?nullptr:views.back().get();
+    for (auto it=views.rbegin();it!=views.rend();++it)
+        if (!transient((*it)->overlay())) return it->get();
+    return nullptr;
 }
 
 void schedule() {
-    UINT interval=activeExpandedHwnd?32:0;
+    UINT interval=activeExpandedHwnd?32:arcRail.enabled()?32:0;
     if (paused || menuOpen || quitting) interval=0;
-    else if (drag.pendingLayout || hint.fading()) interval=frameInterval;
+    else if (drag.pendingLayout || hint.fading() || arcRail.animating()) interval=frameInterval;
     else for (auto& v:views) {
         if (!v->ready() || v->peeking()) continue;
         if (v->dirty() || v->animating()) { interval=frameInterval; break; }
@@ -231,6 +244,7 @@ void removeView(HWND hwnd) {
     if (nativeView==hwnd) nativeView=nullptr;
     if (waitingMenu==hwnd) waitingMenu=nullptr;
     if (hovering==hwnd) hovering=nullptr;
+    std::erase_if(railCards,[&](const RailCard& card){ return card.view==hwnd; });
     if (drag.view==hwnd || (*it)->dragging()) {
         hint.hide();
         cancelMouse();
@@ -268,7 +282,11 @@ void disband() {
 void release(HWND source) {
     if (std::any_of(layout.cards().begin(),layout.cards().end(),
                     [&](auto* v){return v->source()==source;})) disband();
+    std::vector<HWND> proxies;
+    for (const auto& card:railCards) if (card.source==source) proxies.push_back(card.view);
+    for (auto hwnd:proxies) removeView(hwnd);
     while (auto* v=bySource(source)) removeView(v->overlay());
+    if (arcRail.enabled()) syncArcRail();
     syncCards();
     schedule();
 }
@@ -277,6 +295,7 @@ void restoreAll() {
     hint.hide();
     cancelMouse();
     drag={};
+    disableArcRail();
     layout.clear();
     temporary.clear();
     while (!views.empty()) removeView(views.back()->overlay());
@@ -311,6 +330,109 @@ Surface* add(HWND target,Surface* copy=nullptr) {
     SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(views.back()->source()));
     mouseViews(true);
     return views.back().get();
+}
+
+void applyArcRail() {
+    if (!arcRail.enabled()) return;
+    struct Layer { double distance; HWND view; };
+    std::vector<Layer> layers;
+    for (std::size_t i=0;i<railCards.size();++i) {
+        auto& card=railCards[i];
+        auto* view=find(card.view);
+        if (!view) continue;
+        const auto next=arcRail.pose(i,railWork);
+        const auto& old=card.applied;
+        const bool changed=next.visible!=old.visible ||
+            std::abs(next.center.x-old.center.x)>.08 || std::abs(next.center.y-old.center.y)>.08 ||
+            std::abs(next.width-old.width)>.08 || std::abs(next.height-old.height)>.08 ||
+            std::abs(next.roll-old.roll)>.0005 || std::abs(next.depth-old.depth)>.001f;
+        if (changed) {
+            if (!next.visible) {
+                if (old.visible) view->shelve();
+            } else {
+                view->arrange(Plane(next.width,next.height,next.center,Pose{next.roll,0,0,1}),
+                              next.depth,true,{},railWork);
+                layers.push_back({std::abs(double(i)-arcRail.position()),card.view});
+            }
+            card.applied=next;
+        } else if (next.visible) layers.push_back({std::abs(double(i)-arcRail.position()),card.view});
+    }
+    std::stable_sort(layers.begin(),layers.end(),[](const Layer& a,const Layer& b){
+        return a.distance<b.distance;
+    });
+    if (!layers.empty()) {
+        if (auto* front=find(layers.front().view)) front->elevate();
+        HWND above=layers.front().view;
+        for (std::size_t i=1;i<layers.size();++i) {
+            stackBelow(layers[i].view,above);
+            above=layers[i].view;
+        }
+    }
+}
+
+void disableArcRail() {
+    arcRail.disable();
+    std::vector<HWND> proxies;
+    for (const auto& card:railCards) proxies.push_back(card.view);
+    railCards.clear();
+    for (auto hwnd:proxies) removeView(hwnd);
+}
+
+void syncArcRail() {
+    if (!arcRail.enabled()) return;
+    std::vector<HWND> wanted;
+    auto append=[&](HWND source) {
+        auto* base=bySource(source);
+        if (!base || !layoutReady(*base) || std::find(wanted.begin(),wanted.end(),source)!=wanted.end()) return;
+        wanted.push_back(source);
+    };
+    for (auto hwnd:recent) if (auto* v=find(hwnd); v && !transient(hwnd)) append(v->source());
+    for (auto& view:views) if (view->primary() && !transient(view->overlay())) append(view->source());
+
+    auto previous=std::move(railCards);
+    railCards.clear();
+    for (auto source:wanted) {
+        auto at=std::find_if(previous.begin(),previous.end(),[&](const RailCard& card){return card.source==source;});
+        if (at!=previous.end()) {
+            railCards.push_back(std::move(*at));
+            at->view=nullptr;
+            continue;
+        }
+        if (auto* base=bySource(source)) if (auto* clone=add(nullptr,base)) {
+            clone->resetCrop();
+            clone->elevate();
+            railCards.push_back({source,clone->overlay(),{}});
+        }
+    }
+    for (const auto& card:previous) if (card.view) removeView(card.view);
+    if (railCards.empty()) { disableArcRail(); return; }
+    arcRail.count(railCards.size());
+    HWND focusSource=nullptr;
+    if (auto* currentView=find(current)) focusSource=currentView->source();
+    else if (auto* fallback=selected()) focusSource=fallback->source();
+    auto focus=std::find_if(railCards.begin(),railCards.end(),[&](const RailCard& card){return card.source==focusSource;});
+    if (focus!=railCards.end()) arcRail.focus(std::size_t(focus-railCards.begin()));
+    if (auto* active=bySource(focusSource)) railWork=workArea(active->motion().place.center);
+    applyArcRail();
+}
+
+void enableArcRail(Surface& focus) {
+    railWork=workArea(focus.motion().place.center);
+    arcRail.enable(0);
+    syncArcRail();
+}
+
+void focusRailSource(HWND source) {
+    if (!arcRail.enabled()) return;
+    auto at=std::find_if(railCards.begin(),railCards.end(),[&](const RailCard& card){return card.source==source;});
+    if (at==railCards.end()) return;
+    if (auto* active=bySource(source)) railWork=workArea(active->motion().place.center);
+    arcRail.focus(std::size_t(at-railCards.begin()));
+    applyArcRail();
+}
+
+bool railView(HWND hwnd) {
+    return std::any_of(railCards.begin(),railCards.end(),[&](const RailCard& card){return card.view==hwnd;});
 }
 
 // A dock is a set of independent HWNDs. Chain them once in stable order.
@@ -417,6 +539,20 @@ void update() {
     POINT p{};
     const bool hasCursor=GetCursorPos(&p)!=FALSE;
     if (hasCursor) expansion.hover.sample(p.x,p.y);
+    if (arcRail.enabled()) {
+        const double middle=(railWork.top+double(railWork.bottom))*.5;
+        const bool nearPeek=hasCursor && p.x>=railWork.right-92 &&
+            std::abs(p.y-middle)<=86;
+        const bool engaged=hasCursor && arcRail.hit(xy(p),railWork);
+        arcRail.pointer(nearPeek,engaged,dt);
+        const auto update=arcRail.tick(dt);
+        if (update.changed) applyArcRail();
+        if (update.settledFocus && *update.settledFocus<railCards.size()) {
+            const HWND source=railCards[*update.settledFocus].source;
+            auto* active=bySource(source);
+            if (active && (!find(current) || find(current)->source()!=source)) select(active);
+        }
+    }
     const auto buttonsDown=[] {
         return GetAsyncKeyState(VK_LBUTTON)<0 || GetAsyncKeyState(VK_RBUTTON)<0 ||
             GetAsyncKeyState(VK_MBUTTON)<0 || GetAsyncKeyState(VK_XBUTTON1)<0 || GetAsyncKeyState(VK_XBUTTON2)<0;
@@ -518,13 +654,14 @@ void inspect() {
     schedule();
 }
 
-void select(Surface* v,bool activate=true) {
+void select(Surface* v,bool activate) {
     if (!v) return;
     current=v->overlay();
     if (!transient(current)) {
         std::erase(recent,current);
         recent.insert(recent.begin(),current);
     }
+    if (!transient(current)) focusRailSource(v->source());
     if (!activate) return;
     // Caption presses, transformed gestures and cube faces bypass Input::forward.
     // Activate the real window before ordering its non-activating projections.
@@ -640,6 +777,12 @@ void command(UINT id,Surface* v,std::optional<POINT> at={}) {
         v=find(key);
         if (!v) return;
     }
+    if (id==arcRailId) {
+        if (arcRail.enabled()) disableArcRail();
+        else enableArcRail(*v);
+        showPending();
+        return;
+    }
     if (id==recentId) {
         disband();
         std::vector<HWND> chosen;
@@ -713,7 +856,8 @@ void menu(MenuOrigin origin,POINT at) {
         }
         popupTarget=targetView;
         popupInvalidated=false;
-        const UINT chosen=chooseCommand(controller,at,find(targetView),list,layout.kind(),mode);
+        const UINT chosen=chooseCommand(controller,at,find(targetView),list,layout.kind(),mode,
+                                        arcRail.enabled());
         popupTarget.reset();
         const UINT id=popupInvalidated?0:chosen;
         if (quitting) break;
@@ -772,6 +916,12 @@ void peek(bool show) {
 void start(UINT message,HWND target,POINT p,int delta) {
     if (!target || menuOpen || quitting || nativeView || paused) return;
     if (message==wheelZoom && !delta) return;
+    if (message==wheelZoom && arcRail.enabled() && arcRail.hit(xy(p),railWork)) {
+        if (arcRail.expanded()) arcRail.wheel(delta);
+        schedule();
+        return;
+    }
+    if (railView(target)) return;
     if (activeExpandedHwnd) collapseActive();
     auto* v=find(target);
     if (!v) v=bySource(target);
@@ -847,6 +997,14 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg>=pointerBase+WM_MOUSEFIRST && msg<=pointerBase+WM_MOUSELAST) {
         const UINT action=msg-pointerBase;
         if (paused || menuOpen) return 0;
+        if (railView(hwnd)) {
+            if (action==WM_LBUTTONDOWN) {
+                auto at=std::find_if(railCards.begin(),railCards.end(),[&](const RailCard& card){return card.view==hwnd;});
+                if (at!=railCards.end()) if (auto* owner=bySource(at->source)) select(owner);
+                schedule();
+            }
+            return 0;
+        }
         if (action==WM_LBUTTONDOWN || action==WM_RBUTTONDOWN || action==WM_MBUTTONDOWN ||
             action==WM_XBUTTONDOWN) select(v);
         const bool moving=v->movingCaption();
@@ -876,6 +1034,7 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
             return 0;
         }
         if (starting && v->ready()) {
+            if (arcRail.enabled() && v->primary()) syncArcRail();
             if (waitingMenu==hwnd) {
                 waitingMenu=nullptr;
                 POINT p{};
@@ -887,7 +1046,12 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     }
     case WM_MOUSEACTIVATE:
-        if (!menuOpen) select(v);
+        if (!menuOpen) {
+            if (railView(hwnd)) {
+                auto at=std::find_if(railCards.begin(),railCards.end(),[&](const RailCard& card){return card.view==hwnd;});
+                if (at!=railCards.end()) if (auto* owner=bySource(at->source)) select(owner);
+            } else select(v);
+        }
         return MA_NOACTIVATEANDEAT;
     case WM_RBUTTONUP: return 0;
     case WM_XBUTTONDOWN: case WM_XBUTTONUP: return TRUE;
@@ -899,6 +1063,7 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         }
         break;
     case WM_MOUSEMOVE:
+        if (railView(hwnd)) return 0;
         if (v->visible() && !drag.view && !v->dragging() && !menuOpen) {
             if (hovering!=hwnd) {
                 TRACKMOUSEEVENT track{sizeof track,TME_LEAVE,hwnd,0};
@@ -910,11 +1075,12 @@ LRESULT CALLBACK planeProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         }
         return 0;
     case WM_MOUSELEAVE:
+        if (railView(hwnd)) return 0;
         if (hovering==hwnd) hovering=nullptr;
         v->leave();
         return 0;
     case WM_CLOSE:
-        release(v->source());
+        if (!railView(hwnd)) release(v->source());
         return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);

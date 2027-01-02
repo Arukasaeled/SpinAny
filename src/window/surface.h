@@ -42,6 +42,7 @@ class Surface {
     std::vector<POINT> appliedRegionPoints_;
     Bounds overlayBounds_{};
     bool overlayBoundsValid_{};
+    std::optional<Bounds> clip_;
     bool copy_{},pinned_{},passthrough_{},transparent_{};
     int opacity_=100;
     double elapsed_{};
@@ -110,7 +111,9 @@ public:
     void collapse() { motion_.returnCard(); invalidate(); }
     void transition();
     void raise();
-    void arrange(Plane plane, float depth, bool fit, Point translation={});
+    void arrange(Plane plane, float depth, bool fit, Point translation={},
+                 std::optional<Bounds> clip={});
+    void elevate();
     void shelve();
     void detach();
     void crop(Region local);

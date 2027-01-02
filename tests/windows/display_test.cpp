@@ -300,6 +300,7 @@ bool verifyLiveReload() {
     using namespace spin;
     Sample sample;
     if (!sample.launch(false)) return false;
+    Sample second;
     const auto style=GetWindowLongW(sample.hwnd,GWL_EXSTYLE);
     auto* first=add(sample.hwnd);
     const auto until=GetTickCount64()+4000;
@@ -336,13 +337,67 @@ bool verifyLiveReload() {
         send(-120);
         return grew && matches(view.plane(),1);
     };
-    bool orbitMenu=false,single=false,fan=false,centered=false,kept=false,originalVisible=false;
+    bool orbitMenu=false,railMenu=false,single=false,fan=false,centered=false,kept=false,originalVisible=false;
     if (first && bySource(sample.hwnd)==first && first->ready()) {
         const UINT orbitId=effectBase+UINT(Effect::Orbit);
         const bool listed=choose(MenuOrigin::View,orbitId);
         const bool activated=first->motion().effect()==Effect::Orbit;
         const bool stopped=choose(MenuOrigin::View,orbitId) && first->motion().effect()==Effect::None;
         orbitMenu=listed && activated && stopped;
+        auto* secondView=second.launch(false)?add(second.hwnd):nullptr;
+        const auto secondUntil=GetTickCount64()+4000;
+        while (secondView && bySource(second.hwnd)==secondView && !secondView->ready() &&
+               GetTickCount64()<secondUntil) {
+            MsgWaitForMultipleObjects(0,nullptr,FALSE,40,QS_ALLINPUT);
+            MSG message{};
+            while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
+        }
+        const bool twoReady=secondView && secondView->ready() && first->ready();
+        if (twoReady) select(first);
+        const bool listedRail=choose(MenuOrigin::View,arcRailId);
+        const bool enabled=twoReady && arcRail.enabled() && railCards.size()==2 &&
+            railCards[0].source==sample.hwnd && railCards[1].source==second.hwnd;
+        auto* proxy=enabled?find(railCards.front().view):nullptr;
+        auto* otherProxy=enabled?find(railCards.back().view):nullptr;
+        const bool shared=proxy && otherProxy && proxy->ready() && otherProxy->ready() &&
+            proxy->grouped() && proxy->visible() && proxy->source()==sample.hwnd &&
+            otherProxy->source()==second.hwnd &&
+            (GetWindowLongW(proxy->overlay(),GWL_EXSTYLE)&WS_EX_TOPMOST);
+        for (int i=0;i<9;++i) {
+            arcRail.pointer(true,false,.02);
+            if (arcRail.tick(.016).changed) applyArcRail();
+        }
+        for (int i=0;i<40;++i) if (arcRail.tick(.016).changed) applyArcRail();
+        showPending();
+        RECT proxyRect{};
+        const bool opened=arcRail.expanded() && proxy && otherProxy && proxy->visible() && otherProxy->visible() &&
+            GetWindowRect(proxy->overlay(),&proxyRect) && proxyRect.left>=railWork.left &&
+            proxyRect.right<=railWork.right;
+        SendMessageW(otherProxy->overlay(),pointerBase+WM_LBUTTONDOWN,0,0);
+        const bool clicked=current==secondView->overlay() && arcRail.focus()==1;
+        showPending();
+        RECT otherRect{};
+        GetWindowRect(otherProxy->overlay(),&otherRect);
+        const POINT wheelAt{(otherRect.left+otherRect.right)/2,(otherRect.top+otherRect.bottom)/2};
+        SendMessageW(controller,wheelZoom,reinterpret_cast<WPARAM>(otherProxy->overlay()),
+                     wheelZoomParams(wheelAt,120));
+        bool snapped=false;
+        for (int i=0;i<180;++i) {
+            const auto update=arcRail.tick(1./60);
+            if (update.changed) applyArcRail();
+            if (update.settledFocus) snapped=*update.settledFocus==0;
+        }
+        const bool wheel=snapped && arcRail.focus()==0;
+        release(second.hwnd);
+        const bool releaseKeptRail=arcRail.enabled() && railCards.size()==1 &&
+            railCards.front().source==sample.hwnd && views.size()==2;
+        const bool closedByMenu=choose(MenuOrigin::View,arcRailId);
+        const bool removed=!arcRail.enabled() && railCards.empty() && views.size()==1;
+        railMenu=listedRail && enabled && shared && opened && clicked && wheel && releaseKeptRail &&
+            closedByMenu && removed;
+        std::printf("Arc rail menu=%d two live proxies=%d expanded and clipped=%d click=%d wheel snap=%d "
+            "source removal=%d toggled off=%d\n",
+            listedRail,shared,opened,clicked,wheel,releaseKeptRail,closedByMenu && removed);
         single=verifyWheel(*first,1.12);
     }
     if (single && add(nullptr,first)) {
@@ -373,7 +428,7 @@ bool verifyLiveReload() {
     std::printf("Orbit menu activated and stopped=%d; wheel pointer anchored single view=%d and fan=%d, "
         "fan used center and new sensitivity after reload=%d\n",orbitMenu,single,fan,centered);
     std::printf("Live reload kept both fan views=%d, new exclusion restored original=%d\n",kept,originalVisible);
-    return orbitMenu && single && fan && centered && kept && originalVisible;
+    return orbitMenu && railMenu && single && fan && centered && kept && originalVisible;
 }
 
 bool verify(bool live=false) {
