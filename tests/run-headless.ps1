@@ -37,3 +37,9 @@ if (Needs-Build 'build\tests\cube_faces_test.exe' @('tests\unit\cube_faces_test.
 }
 & .\build\tests\cube_faces_test.exe
 if ($LASTEXITCODE) { throw 'Cube preparation tests failed.' }
+
+if (Needs-Build 'build\tests\arc_rail_test.exe' @('tests\unit\arc_rail_test.cpp','src\scene\arc_rail.h','src\scene\plane.h','tools\toolchain.ps1')) {
+    Invoke-Compiler tests\unit\arc_rail_test.cpp /Fobuild\obj\arc_rail_test.obj /Febuild\tests\arc_rail_test.exe
+}
+& .\build\tests\arc_rail_test.exe
+if ($LASTEXITCODE) { throw 'Arc rail tests failed.' }
