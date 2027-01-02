@@ -353,10 +353,25 @@ bool verifyLiveReload() {
             while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
         }
         const bool twoReady=secondView && secondView->ready() && first->ready();
-        if (twoReady) select(first);
+        if (twoReady) { select(first); showPending(); }
+        const bool listedSoloRail=choose(MenuOrigin::View,arcRailId);
+        const bool soloEnabled=twoReady && layout.kind()==Arrangement::Free && arcRail.enabled() &&
+            railCards.size()==2 && first->visible() && !first->stageHidden() &&
+            secondView->stageHidden() && !secondView->visible();
+        const bool soloClosed=choose(MenuOrigin::View,arcRailId);
+        showPending();
+        const bool soloDisable=soloClosed && layout.kind()==Arrangement::Free && !arcRail.enabled() &&
+            first->visible() && secondView->visible() && !first->stageHidden() && !secondView->stageHidden();
+        if (twoReady) {
+            arrange(Arrangement::Fan,*first);
+            showPending();
+        }
+        const bool activeGroup=twoReady && layout.kind()==Arrangement::Fan &&
+            layout.cards().size()==2 && first->visible() && secondView->visible();
         const bool listedRail=choose(MenuOrigin::View,arcRailId);
         const bool enabled=twoReady && arcRail.enabled() && railCards.size()==2 &&
-            railCards[0].source==sample.hwnd && railCards[1].source==second.hwnd;
+            railCards[0].source==sample.hwnd && railCards[1].source==second.hwnd &&
+            activeGroup && first->visible() && secondView->visible();
         auto* proxy=enabled?find(railCards.front().view):nullptr;
         auto* otherProxy=enabled?find(railCards.back().view):nullptr;
         const bool shared=proxy && otherProxy && proxy->ready() && otherProxy->ready() &&
@@ -374,8 +389,9 @@ bool verifyLiveReload() {
             GetWindowRect(proxy->overlay(),&proxyRect) && proxyRect.left>=railWork.left &&
             proxyRect.right<=railWork.right;
         SendMessageW(otherProxy->overlay(),pointerBase+WM_LBUTTONDOWN,0,0);
-        const bool clicked=current==secondView->overlay() && arcRail.focus()==1;
         showPending();
+        const bool clicked=current==secondView->overlay() && arcRail.focus()==1 &&
+            secondView->visible() && first->visible() && !secondView->stageHidden();
         RECT otherRect{};
         GetWindowRect(otherProxy->overlay(),&otherRect);
         const POINT wheelAt{(otherRect.left+otherRect.right)/2,(otherRect.top+otherRect.bottom)/2};
@@ -385,19 +401,45 @@ bool verifyLiveReload() {
         for (int i=0;i<180;++i) {
             const auto update=arcRail.tick(1./60);
             if (update.changed) applyArcRail();
-            if (update.settledFocus) snapped=*update.settledFocus==0;
+            if (update.settledFocus && *update.settledFocus<railCards.size()) {
+                snapped=*update.settledFocus==0;
+                const HWND source=railCards[*update.settledFocus].source;
+                auto* active=bySource(source);
+                if (active && (!find(current) || find(current)->source()!=source)) select(active);
+            }
         }
         const bool wheel=snapped && arcRail.focus()==0;
+        disband();
+        showPending();
+        const bool soloStage=layout.kind()==Arrangement::Free && first->visible() &&
+            secondView->stageHidden() && !secondView->visible();
+        SendMessageW(otherProxy->overlay(),pointerBase+WM_LBUTTONDOWN,0,0);
+        showPending();
+        const bool soloSwitch=current==secondView->overlay() && secondView->visible() &&
+            first->stageHidden() && !first->visible();
+        select(first);
+        arrange(Arrangement::Fan,*first);
+        showPending();
+        const bool fanRestored=layout.kind()==Arrangement::Fan && first->visible() &&
+            secondView->visible() && !first->stageHidden() && !secondView->stageHidden();
+        disband();
+        showPending();
+        const bool soloRestored=layout.kind()==Arrangement::Free && first->visible() &&
+            secondView->stageHidden() && !secondView->visible();
         release(second.hwnd);
         const bool releaseKeptRail=arcRail.enabled() && railCards.size()==1 &&
             railCards.front().source==sample.hwnd && views.size()==2;
         const bool closedByMenu=choose(MenuOrigin::View,arcRailId);
-        const bool removed=!arcRail.enabled() && railCards.empty() && views.size()==1;
-        railMenu=listedRail && enabled && shared && opened && clicked && wheel && releaseKeptRail &&
+        const bool removed=!arcRail.enabled() && railCards.empty() && views.size()==1 && first->visible();
+        railMenu=listedSoloRail && soloEnabled && soloDisable && listedRail && enabled && shared && opened &&
+            clicked && wheel && soloStage && soloSwitch && fanRestored && soloRestored && releaseKeptRail &&
             closedByMenu && removed;
-        std::printf("Arc rail menu=%d two live proxies=%d expanded and clipped=%d click=%d wheel snap=%d "
+        std::printf("Arc rail free enable=%d solo=%d disable restore=%d fan enable=%d two live proxies=%d "
+            "fan stage kept=%d expanded and clipped=%d "
+            "click=%d wheel snap=%d solo stage=%d solo switch=%d fan restored=%d solo restored=%d "
             "source removal=%d toggled off=%d\n",
-            listedRail,shared,opened,clicked,wheel,releaseKeptRail,closedByMenu && removed);
+            listedSoloRail,soloEnabled,soloDisable,listedRail,shared,activeGroup&&enabled,opened,clicked,wheel,
+            soloStage,soloSwitch,fanRestored,soloRestored,releaseKeptRail,closedByMenu && removed);
         single=verifyWheel(*first,1.12);
     }
     if (single && add(nullptr,first)) {
@@ -406,8 +448,12 @@ bool verifyLiveReload() {
         arrange(Arrangement::Fan,*first);
         showPending();
         const auto cards=layout.cards();
-        fan=cards.size()==2 && cards[0]->visible() && cards[1]->visible() &&
-            verifyWheel(*cards[0],1.12);
+        const bool fanCount=cards.size()==2;
+        const bool fanVisible=fanCount && cards[0]->visible() && cards[1]->visible();
+        const bool fanWheel=fanVisible && verifyWheel(*cards[0],1.12);
+        fan=fanCount && fanVisible && fanWheel;
+        std::printf("Fan after rail cleanup count=%d visible=%d wheel=%d layout=%d\n",
+            fanCount,fanVisible,fanWheel,int(layout.kind()));
         SendMessageW(controller,WM_COMMAND,reloadId,0);
         kept=settings.keys==12 && layout.kind()==Arrangement::Fan && cards.size()==2 &&
             layout.cards()==cards && cards[0]->visible() && cards[1]->visible() &&

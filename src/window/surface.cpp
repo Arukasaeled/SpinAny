@@ -164,7 +164,7 @@ void Surface::close() {
     displayed_.reset();
     clip_.reset();
     lastTitle_.clear();
-    shown_=dirty_=paintOnly_=grouped_=fitted_=reversed_=rectangular_=false;
+    shown_=stageHidden_=dirty_=paintOnly_=grouped_=fitted_=reversed_=rectangular_=false;
     overlayBoundsValid_=false;
     depth_=fit_=0;
     captionClick_=0;
@@ -351,7 +351,7 @@ HRESULT Surface::draw() {
         }
         shown_=true;
         if (!grouped_) order();
-        ShowWindow(overlay_,SW_SHOWNA);
+        if (!stageHidden_) ShowWindow(overlay_,SW_SHOWNA);
     }
     return S_OK;
 }
@@ -446,6 +446,17 @@ void Surface::arrange(Plane flat,float depth,bool fit,Point translation,std::opt
 void Surface::elevate() {
     SetWindowPos(overlay_,HWND_TOPMOST,0,0,0,0,
         SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER);
+}
+
+void Surface::stageVisible(bool visible) {
+    if (stageHidden_==!visible) return;
+    stageHidden_=!visible;
+    if (!visible) {
+        ShowWindow(overlay_,SW_HIDE);
+        return;
+    }
+    shown_=false;
+    invalidate();
 }
 
 void Surface::shelve() {

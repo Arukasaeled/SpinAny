@@ -59,6 +59,7 @@ void disableArcRail();
 void focusRailSource(HWND source);
 void enableArcRail(Surface& focus);
 bool railView(HWND hwnd);
+void syncRailStage();
 void select(Surface* view,bool activate=true);
 void collapseActive();
 void foreground(HWND fg,bool switched=true);
@@ -277,6 +278,7 @@ void disband() {
         removeView(hwnd);
     }
     temporary.clear();
+    if (arcRail.enabled()) syncRailStage();
 }
 
 void release(HWND source) {
@@ -375,6 +377,7 @@ void disableArcRail() {
     std::vector<HWND> proxies;
     for (const auto& card:railCards) proxies.push_back(card.view);
     railCards.clear();
+    for (auto& view:views) if (view->stageHidden()) view->stageVisible(true);
     for (auto hwnd:proxies) removeView(hwnd);
 }
 
@@ -414,6 +417,7 @@ void syncArcRail() {
     if (focus!=railCards.end()) arcRail.focus(std::size_t(focus-railCards.begin()));
     if (auto* active=bySource(focusSource)) railWork=workArea(active->motion().place.center);
     applyArcRail();
+    syncRailStage();
 }
 
 void enableArcRail(Surface& focus) {
@@ -429,10 +433,24 @@ void focusRailSource(HWND source) {
     if (auto* active=bySource(source)) railWork=workArea(active->motion().place.center);
     arcRail.focus(std::size_t(at-railCards.begin()));
     applyArcRail();
+    syncRailStage();
 }
 
 bool railView(HWND hwnd) {
     return std::any_of(railCards.begin(),railCards.end(),[&](const RailCard& card){return card.view==hwnd;});
+}
+
+void syncRailStage() {
+    if (!arcRail.enabled() || railCards.empty()) return;
+    const HWND focusSource=railCards[arcRail.focus()].source;
+    const auto& cards=layout.cards();
+    // Free mode shows one source. Face layouts keep all of their members visible.
+    for (auto& view:views) {
+        if (railView(view->overlay())) continue;
+        const bool inActiveLayout=layout.kind()!=Arrangement::Free &&
+            std::find(cards.begin(),cards.end(),view.get())!=cards.end();
+        view->stageVisible(inActiveLayout || view->source()==focusSource);
+    }
 }
 
 // A dock is a set of independent HWNDs. Chain them once in stable order.
@@ -662,6 +680,7 @@ void select(Surface* v,bool activate) {
         recent.insert(recent.begin(),current);
     }
     if (!transient(current)) focusRailSource(v->source());
+    if (arcRail.enabled()) syncRailStage();
     if (!activate) return;
     // Caption presses, transformed gestures and cube faces bypass Input::forward.
     // Activate the real window before ordering its non-activating projections.
@@ -697,6 +716,7 @@ void arrange(Arrangement kind,Surface& target) {
     layout.start(kind,std::move(cards));
     layout.order();
     current=focus->overlay();
+    if (arcRail.enabled()) syncRailStage();
 }
 
 void split(Surface& v,UINT command) {

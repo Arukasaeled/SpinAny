@@ -34,7 +34,7 @@ class Surface {
     Input input_;
     Motion motion_;
     Region region_;
-    bool shown_{}, dirty_{}, paintOnly_{}, grouped_{}, fitted_{}, reversed_{};
+    bool shown_{}, stageHidden_{}, dirty_{}, paintOnly_{}, grouped_{}, fitted_{}, reversed_{};
     bool cropping_{}, selecting_{}, backClick_{};
     bool rectangular_{};
     std::vector<Point> outlinePoints_;
@@ -78,7 +78,8 @@ public:
     HWND overlay() const { return overlay_; }
     bool primary() const;
     bool ready() const;
-    bool visible() const { return shown_; }
+    bool visible() const { return shown_ && !stageHidden_; }
+    bool stageHidden() const { return stageHidden_; }
     bool peeking() const;
     bool grouped() const { return grouped_; }
     bool dragging() const { return caption_ || input_.dragging() || selecting_ || backClick_; }
@@ -114,6 +115,7 @@ public:
     void arrange(Plane plane, float depth, bool fit, Point translation={},
                  std::optional<Bounds> clip={});
     void elevate();
+    void stageVisible(bool visible);
     void shelve();
     void detach();
     void crop(Region local);
