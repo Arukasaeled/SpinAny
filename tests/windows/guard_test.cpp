@@ -167,7 +167,18 @@ bool run() {
     CHECK(a && b && c);
     CHECK(SetWindowLongW(c,GWL_EXSTYLE,GetWindowLongW(c,GWL_EXSTYLE)|WS_EX_TRANSPARENT));
     Veil one, two, three, duplicate;
-    CHECK(one.hide(a) && two.hide(b) && three.hide(c) && !duplicate.hide(a));
+    wchar_t eventName[64]{};
+    swprintf_s(eventName,L"Local\\SpinAny.GuardTest.%lu",GetCurrentProcessId());
+    SECURITY_ATTRIBUTES inheritable{sizeof inheritable,nullptr,TRUE};
+    HANDLE unrelated=CreateEventW(&inheritable,TRUE,FALSE,eventName);
+    CHECK(unrelated);
+    const bool armed=one.hide(a);
+    CloseHandle(unrelated);
+    HANDLE inherited=OpenEventW(SYNCHRONIZE,FALSE,eventName);
+    const DWORD openError=inherited?ERROR_SUCCESS:GetLastError();
+    if (inherited) CloseHandle(inherited);
+    CHECK(armed && openError==ERROR_FILE_NOT_FOUND);
+    CHECK(two.hide(b) && three.hide(c) && !duplicate.hide(a));
     CHECK((GetWindowLongW(a,GWL_EXSTYLE)&WS_EX_TRANSPARENT) &&
           (GetWindowLongW(b,GWL_EXSTYLE)&WS_EX_TRANSPARENT));
     const auto guard = onlyChild();

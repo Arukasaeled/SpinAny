@@ -203,18 +203,35 @@ bool Veil::Guard::start() {
     const DWORD len = GetModuleFileNameW(nullptr, path, MAX_PATH);
     HANDLE reader = nullptr;
     if (!len || len >= MAX_PATH || !CreatePipe(&reader, &writer, nullptr, 0)) return false;
-    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
-    ready = CreateEventW(&inherit, FALSE, FALSE, nullptr);
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION child{};
+    ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    HANDLE signal{};
+    const HANDLE self = GetCurrentProcess();
     if (ready && SetHandleInformation(reader, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) &&
-        swprintf_s(command, L"\"%ls\" --guard %p %p", path, reader, ready) > 0 &&
-        CreateProcessW(path, command, nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
-                       nullptr, nullptr, &si, &child)) {
-        CloseHandle(child.hThread);
-        process = child.hProcess;
+        DuplicateHandle(self, ready, self, &signal, EVENT_MODIFY_STATE, TRUE, 0) &&
+        swprintf_s(command, L"\"%ls\" --guard %p %p", path, reader, signal) > 0) {
+        SIZE_T size{};
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+        auto heap = GetProcessHeap();
+        auto attributes = size ? static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(HeapAlloc(heap, 0, size)) : nullptr;
+        if (attributes && InitializeProcThreadAttributeList(attributes, 1, 0, &size)) {
+            HANDLE inherited[] = {reader, signal};
+            STARTUPINFOEXW si{};
+            si.StartupInfo.cb = sizeof(si);
+            si.lpAttributeList = attributes;
+            PROCESS_INFORMATION child{};
+            if (UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                          inherited, sizeof inherited, nullptr, nullptr) &&
+                CreateProcessW(path, command, nullptr, nullptr, TRUE,
+                               CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                               nullptr, nullptr, &si.StartupInfo, &child)) {
+                CloseHandle(child.hThread);
+                process = child.hProcess;
+            }
+            DeleteProcThreadAttributeList(attributes);
+        }
+        if (attributes) HeapFree(heap, 0, attributes);
     }
+    if (signal) CloseHandle(signal);
     CloseHandle(reader);
     return process != nullptr;
 }
