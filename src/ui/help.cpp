@@ -130,9 +130,9 @@ void draw(HWND hwnd, HDC dc) {
         RECT line{px(24),px(y),px(400),px(y)+1};
         FillRect(dc,&line,GetSysColorBrush(contrast?COLOR_WINDOWTEXT:COLOR_3DFACE));
     }
-    text(L"侧脸百叶窗",strong,ink,24,439,360,24);
-    text(L"拖到屏幕边缘，出现蓝色预览后松手停靠。",smallFont,muted,24,465,378,21);
-    text(L"悬停展开。指针留在唤出点或窗内时保持展开。",smallFont,muted,24,488,378,21);
+    text(L"百叶窗与弧形任务轨",strong,ink,24,439,360,24);
+    text(L"屏幕边缘可停靠百叶窗；弧轨可从布局菜单启用。",smallFont,muted,24,465,378,21);
+    text(L"悬停右缘展开任务轨，滚轮切换窗口，离开后回缩。",smallFont,muted,24,488,378,21);
     RestoreDC(dc,saved);
     for (HFONT font:{title,key,strong,smallFont}) DeleteObject(font);
 }
