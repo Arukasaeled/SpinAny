@@ -594,7 +594,7 @@ void Surface::tick(double dt,POINT cursor,bool over,bool chord) {
     }
     if (shutter()) motion_.nativeTarget(midpoint(feed_->rect),nativeDock());
     if (grouped_ || peeking() || cropping_ || input_.dragging() || backClick_ ||
-        (!motion_.awake() && !motion_.watchesMouse())) return;
+        (!motion_.awake() && !motion_.continuous())) return;
     // An expanding shutter can travel away from the monitor it docks to.
     const auto work=workArea(shutter()?motion_.dockMonitorPoint():motion_.place.center);
     if (motion_.tick(dt,work,xy(cursor),over,chord)) invalidate();

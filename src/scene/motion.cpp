@@ -144,7 +144,7 @@ void Motion::end(Bounds work,uint32_t now) {
     }
     // Tracking is temporary. A caption click or a menu tap must not replace
     // the return position, and a tilt may have changed only one axis.
-    if (effect_==Effect::Shy || effect_==Effect::Sun) {
+    if (effect_==Effect::Shy || effect_==Effect::Sun || effect_==Effect::Orbit) {
         if (moved) rest_.center=place.center;
         if (gesture_==Gesture::Roll) rest_.pose.roll=place.pose.roll;
         if (gesture_==Gesture::Tilt) {
@@ -154,6 +154,7 @@ void Motion::end(Bounds work,uint32_t now) {
     }
     if (!inertia && effect_!=Effect::Pin) rate_={};
     if (effect_!=Effect::Gravity) speed_={};
+    if (effect_==Effect::Orbit) orbitReady_=false;
     gesture_=Gesture::None;
     wake();
 }
@@ -173,11 +174,12 @@ bool Motion::zoom(int delta,std::optional<Point> focus) {
     const double next=scale(place.pose.scale),rest=scale(rest_.pose.scale);
     // A narrow shutter can be at minimum scale while its expanded view
     // still has room to shrink. Keep the two limits independent.
-    if (next==place.pose.scale && (!watchesMouse() || rest==rest_.pose.scale)) return false;
+    const bool track=this->continuous();
+    if (next==place.pose.scale && (!track || rest==rest_.pose.scale)) return false;
     place.pose.scale=next;
-    rest_.pose.scale=rest;
+    if (track) rest_.pose.scale=rest;
     if (effect_==Effect::Pin) holdPin();
-    else if (focus && settings.zoomAtCursor && !watchesMouse()) {
+    else if (focus && settings.zoomAtCursor && !watchesMouse() && effect_!=Effect::Orbit) {
         // Focal length changes with scale, so projected distances from the
         // center grow by the same ratio even for a tilted or folded view.
         const double ratio=next/previous;
@@ -284,7 +286,7 @@ void Motion::shutter(double dt,Bounds work,bool over,bool inhibit,bool wasAwake)
 
 void Motion::select(Effect which,Bounds work,Point uv) {
     const double flip=place.pose.flip;
-    if (watchesMouse()) place=rest_;
+    if (continuous()) place=rest_;
     place.pose.flip=effect_==Effect::Shutter?0:flip;
     rest_=place;
     if ((effect_==Effect::Fold)!=(which==Effect::Fold)) { foldFrom_=fold_; foldTime_=0; }
@@ -294,6 +296,8 @@ void Motion::select(Effect which,Bounds work,Point uv) {
     speed_=springCenter_={};
     rate_=springPose_={};
     springPose_.scale=0;
+    orbitReady_=false;
+    orbitVelocity_=0;
     cloth_.reset();
     if (which==Effect::Shutter) setEdge(work);
     if (which==Effect::Pin) {
@@ -331,7 +335,7 @@ void Motion::walls(Bounds work,double dt) {
 }
 
 bool Motion::tick(double seconds,Bounds work,Point cursor,bool over,bool chord) {
-    if (!awake_ && !watchesMouse()) return false;
+    if (!awake_ && !continuous()) return false;
     if (gesture_!=Gesture::None && !cloth_) return false;
     const double dt=std::clamp(seconds,.001,.05);
     auto& p=place.pose;
@@ -349,7 +353,7 @@ bool Motion::tick(double seconds,Bounds work,Point cursor,bool over,bool chord) 
         };
         tween(p.flip,flipFrom_,turned_?pi:0.,flipTime_);
         tween(fold_,foldFrom_,effect_==Effect::Fold?1.:0.,foldTime_);
-        if (inertia && !watchesMouse()) {
+        if (inertia && !continuous()) {
             if (effect_!=Effect::Pin) awake_|=spinAxis(p.roll,rate_.roll,dt,false);
             awake_|=spinAxis(p.yaw,rate_.yaw,dt,true);
             awake_|=spinAxis(p.pitch,rate_.pitch,dt,true);
@@ -390,6 +394,37 @@ bool Motion::tick(double seconds,Bounds work,Point cursor,bool over,bool chord) 
         goal.y=clampAxis(goal.y,work.top+36.,work.bottom-36.);
         awake_|=spring(c.x,springCenter_.x,goal.x,dt,.12,17);
         awake_|=spring(c.y,springCenter_.y,goal.y,dt,.12,17);
+    } else if (effect_==Effect::Orbit) {
+        const Point center{(work.left+double(work.right))*.5,(work.top+double(work.bottom))*.5};
+        const auto bounds=flat().bounds();
+        const double width=work.right-work.left,height=work.bottom-work.top;
+        const double rx=std::max(0.,std::min((width-(bounds.right-bounds.left))*.5-8,width*.22));
+        const double ry=std::max(0.,std::min((height-(bounds.bottom-bounds.top))*.5-8,height*.18));
+        auto phase=[&](double x,double y) {
+            const double nx=x/std::max(rx,1.),ny=y/std::max(ry,1.);
+            const double scale=std::hypot(nx,ny);
+            return std::pair{scale,scale>1e-9?std::atan2(ny,nx):orbitAngle_};
+        };
+        if (!orbitReady_) {
+            const auto [scale,angle]=phase(c.x-center.x,c.y-center.y);
+            orbitScale_=scale;
+            orbitAngle_=angle;
+            orbitVelocity_=0;
+            orbitReady_=true;
+        }
+        if (chord) {
+            const auto [scale,angle]=phase(c.x-center.x,c.y-center.y);
+            orbitScale_=scale;
+            if (scale>1e-9) orbitAngle_=angle;
+            orbitVelocity_=0;
+            rest_.center=c;
+        } else {
+            spring(orbitScale_,orbitVelocity_,1.,dt,.001,4.5);
+            orbitAngle_=wrap(orbitAngle_+.62*dt);
+            c={center.x+orbitScale_*rx*std::cos(orbitAngle_),
+               center.y+orbitScale_*ry*std::sin(orbitAngle_)};
+            rest_.center=c;
+        }
     }
     bool clothChanged=false;
     if (cloth_) {

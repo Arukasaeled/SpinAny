@@ -279,6 +279,40 @@ void watchers() {
     }
 }
 
+void orbit() {
+    auto m=panel({-400,440});
+    m.select(Effect::Orbit,work);
+    const auto start=m.place.center;
+    bool moved=false,contained=true;
+    double left=start.x,right=start.x,top=start.y,bottom=start.y;
+    for (int i=0;i<120;++i) {
+        moved|=m.tick(dt,work,{},false,false);
+        const auto bounds=m.plane().bounds();
+        contained &= bounds.left>=work.left && bounds.right<=work.right &&
+                     bounds.top>=work.top && bounds.bottom<=work.bottom;
+        left=std::min(left,m.place.center.x);
+        right=std::max(right,m.place.center.x);
+        top=std::min(top,m.place.center.y);
+        bottom=std::max(bottom,m.place.center.y);
+    }
+    CHECK(moved && contained && m.continuous());
+    CHECK(right-left>80 && bottom-top>40 && !near(m.place.center,start,1));
+
+    const auto paused=m.place.center;
+    for (int i=0;i<12;++i) CHECK(!m.tick(dt,work,{},false,true));
+    CHECK(near(m.place.center,paused,1e-10));
+    m.begin(Gesture::Move,paused,100);
+    CHECK(m.drag({paused.x+30,paused.y-20},work,120));
+    m.end(work,130);
+    const auto repositioned=m.place.center;
+    CHECK(m.tick(dt,work,{},false,true)==false && near(m.place.center,repositioned,1e-10));
+    CHECK(m.tick(dt,work,{},false,false) && !near(m.place.center,repositioned,1e-5));
+
+    m.select(Effect::None,work);
+    const auto stopped=m.place.center;
+    CHECK(settle(m) && near(m.place.center,stopped,1e-10) && !m.continuous());
+}
+
 void dockHover() {
     DockHover hover;
     auto a=panel(), b=panel();
@@ -471,6 +505,7 @@ int main() {
     interruptedDrag();
     softSurfaces();
     watchers();
+    orbit();
     dockHover();
     dockWorkArea();
     gravity();

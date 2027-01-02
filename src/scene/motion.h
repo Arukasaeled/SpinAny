@@ -8,7 +8,7 @@
 namespace spin {
 
 enum class Gesture { None, Roll, Tilt, Move };
-enum class Effect { None, Shutter, Cloth, Pin, Fold, Gravity, Sun, Shy };
+enum class Effect { None, Shutter, Cloth, Pin, Fold, Gravity, Sun, Shy, Orbit };
 
 enum class Dock { Returning, Docked, Peeking, Expanding, Expanded };
 struct Placement {
@@ -24,9 +24,10 @@ class Motion {
     Gesture gesture_{};
     Effect effect_{};
     double radius_{}, fold_{};
+    double orbitAngle_{}, orbitScale_{}, orbitVelocity_{};
     uint32_t last_{};
     int edge_{},pressure_{};
-    bool turned_{}, awake_{}, rotating_{}, blocked_{}, hasNative_{};
+    bool turned_{}, awake_{}, rotating_{}, blocked_{}, hasNative_{}, orbitReady_{};
     Dock dock_=Dock::Returning;
     Placement from_{},native_{};
     Bounds monitor_{};
@@ -50,6 +51,7 @@ public:
     bool back() const { return std::cos(place.pose.yaw + place.pose.flip) < 0; }
     bool awake() const { return awake_; }
     bool watchesMouse() const { return effect_==Effect::Sun || effect_==Effect::Shy || effect_==Effect::Shutter; }
+    bool continuous() const { return watchesMouse() || effect_==Effect::Orbit; }
     double depth() const { return effect_==Effect::Shutter && dock_!=Dock::Expanded ? .35 : 0; }
     int edge() const { return edge_; }
     Dock dock() const { return dock_; }

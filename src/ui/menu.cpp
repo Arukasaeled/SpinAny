@@ -11,7 +11,7 @@ void sub(HMENU m,HMENU children,const wchar_t* label) {
 }
 void separator(HMENU m) { AppendMenuW(m,MF_SEPARATOR,0,nullptr); }
 
-constexpr const wchar_t* modes[]{L"标准刚体",L"侧脸百叶窗",L"布料",L"图钉",L"手风琴折叠",L"重力与碰撞",L"向日葵",L"社恐"};
+constexpr const wchar_t* modes[]{L"标准刚体",L"侧脸百叶窗",L"布料",L"图钉",L"手风琴折叠",L"重力与碰撞",L"向日葵",L"社恐",L"星轨"};
 std::wstring name(Surface& view) {
     auto text=view.title();
     if (text.size()>34) {
@@ -98,7 +98,7 @@ UINT chooseCommand(HWND owner,POINT p,Surface* selected,const std::vector<Surfac
             item(lab,effectBase,L"无（标准刚体）");
             item(lab,inertiaId,L"惯性旋转");
             for (UINT i=2;i<ARRAYSIZE(modes);++i) item(lab,effectBase+i,modes[i]);
-            CheckMenuRadioItem(lab,0,UINT(Effect::Shy),motion.inertia?1:selected->shutter()?0:UINT(effect),MF_BYPOSITION);
+            CheckMenuRadioItem(lab,0,UINT(Effect::Orbit),motion.inertia?1:selected->shutter()?0:UINT(effect),MF_BYPOSITION);
             sub(m,lab,L"物理与实验玩法");
         } else {
             const auto hint=settings.modifier()+(layout==Arrangement::Cube ?

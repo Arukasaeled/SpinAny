@@ -336,8 +336,15 @@ bool verifyLiveReload() {
         send(-120);
         return grew && matches(view.plane(),1);
     };
-    bool single=false,fan=false,centered=false,kept=false,originalVisible=false;
-    if (first && bySource(sample.hwnd)==first && first->ready()) single=verifyWheel(*first,1.12);
+    bool orbitMenu=false,single=false,fan=false,centered=false,kept=false,originalVisible=false;
+    if (first && bySource(sample.hwnd)==first && first->ready()) {
+        const UINT orbitId=effectBase+UINT(Effect::Orbit);
+        const bool listed=choose(MenuOrigin::View,orbitId);
+        const bool activated=first->motion().effect()==Effect::Orbit;
+        const bool stopped=choose(MenuOrigin::View,orbitId) && first->motion().effect()==Effect::None;
+        orbitMenu=listed && activated && stopped;
+        single=verifyWheel(*first,1.12);
+    }
     if (single && add(nullptr,first)) {
         const auto work=workArea(first->motion().place.center);
         const Point center{(work.left+work.right)*.5,(work.top+work.bottom)*.5};
@@ -354,15 +361,19 @@ bool verifyLiveReload() {
         Settings next=settings;
         next.blacklist={L"fixture.exe"};
         applySettings(std::move(next));
-        originalVisible=views.empty() && layout.kind()==Arrangement::Free &&
-            !GetPropW(sample.hwnd,L"SpinAny.Veil") && IsWindowVisible(sample.hwnd) &&
-            GetWindowLongW(sample.hwnd,GWL_EXSTYLE)==style;
+        const bool noViews=views.empty() && layout.kind()==Arrangement::Free;
+        const bool noVeil=!GetPropW(sample.hwnd,L"SpinAny.Veil");
+        const bool shown=IsWindowVisible(sample.hwnd)!=FALSE;
+        const auto restoredStyle=GetWindowLongW(sample.hwnd,GWL_EXSTYLE);
+        originalVisible=noViews && noVeil && shown && restoredStyle==style;
+        std::printf("Orbit reload release views=%d veil=%d shown=%d style=%08lx/%08lx\n",
+            noViews,noVeil,shown,restoredStyle,style);
     }
     restoreAll();
-    std::printf("Wheel pointer anchored single view=%d and fan=%d, fan used center and new sensitivity after reload=%d\n",
-        single,fan,centered);
+    std::printf("Orbit menu activated and stopped=%d; wheel pointer anchored single view=%d and fan=%d, "
+        "fan used center and new sensitivity after reload=%d\n",orbitMenu,single,fan,centered);
     std::printf("Live reload kept both fan views=%d, new exclusion restored original=%d\n",kept,originalVisible);
-    return single && fan && centered && kept && originalVisible;
+    return orbitMenu && single && fan && centered && kept && originalVisible;
 }
 
 bool verify(bool live=false) {

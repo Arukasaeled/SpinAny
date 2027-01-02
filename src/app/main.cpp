@@ -176,7 +176,7 @@ void schedule() {
     else for (auto& v:views) {
         if (!v->ready() || v->peeking()) continue;
         if (v->dirty() || v->animating()) { interval=frameInterval; break; }
-        if (!v->grouped() && v->motion().watchesMouse()) interval=32;
+        if (!v->grouped() && v->motion().continuous()) interval=32;
     }
     if (interval==clockInterval) return;
     if (interval) {
@@ -662,7 +662,7 @@ void command(UINT id,Surface* v,std::optional<POINT> at={}) {
             v->dock(workArea(pose.place.center),int(id-dockBase));
         } else if (id>=alphaBase && id<=alphaBase+100) {
             v->opacity(int(id-alphaBase));
-        } else if (id>=effectBase && id<=effectBase+UINT(Effect::Shy)) {
+        } else if (id>=effectBase && id<=effectBase+UINT(Effect::Orbit)) {
             auto mode=Effect(id-effectBase);
             v->experiment(mode==pose.effect()?Effect::None:mode,at?v->local(*at):Point{.5,.07});
         } else switch (id) {
