@@ -1,9 +1,17 @@
 #include "input/wheel_target.h"
+#include "input/mouse.h"
 #include <cstdio>
 
 using spin::WheelTarget;
 
 int main() {
+    const POINT point{-137,921};
+    const LPARAM packed=spin::wheelZoomParams(point,-120);
+    if (short(LOWORD(packed))!=point.x || short(HIWORD(packed))!=point.y ||
+        spin::wheelZoomDelta(packed)!=-120) {
+        std::puts("Wheel event position and delta packing failed.");
+        return 1;
+    }
     WheelTarget target;
     const auto first=reinterpret_cast<HWND>(1);
     const auto second=reinterpret_cast<HWND>(2);
@@ -29,5 +37,5 @@ int main() {
     if (!check(target.current({0,0},1)==first,"zero is a valid timestamp")) return 1;
     target.clear();
     if (!check(!target.current({0,0},2),"explicit cancellation drops the target")) return 1;
-    std::puts("Wheel target tests passed.");
+    std::puts("Wheel target and message position/delta tests passed.");
 }

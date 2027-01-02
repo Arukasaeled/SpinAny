@@ -46,7 +46,11 @@ try {
         [ExProbe]::MouseInput(4,0)
         Wait-Ex { [ExProbe]::GetForegroundWindow() -eq $h } 'activate dedicated fixture'
         [void][ExProbe]::SetWindowPos($h,-2,0,0,0,0,19)
-        Send-Ex $control 0x800f $h (-120)
+        Set-ExMods 0xA2 0xA4 $h
+        try {
+            if ([ExProbe]::RootHit($lastOwnCursor.X,$lastOwnCursor.Y) -ne $h) {throw 'Fixture obscured before zoom'}
+            [ExProbe]::MouseInput(0x800,-120)
+        } finally { Stop-ExMods }
         Wait-Ex { Hidden-Source $h } 'initial projection'
         Send-Ex $control 0x111 (40+$i)
         Start-Sleep -Milliseconds 460

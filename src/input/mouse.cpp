@@ -151,7 +151,8 @@ bool handle(UINT msg,const MSLLHOOKSTRUCT& e) {
     if (chord && (target || eligible(hit))) {
         UINT action=msg==WM_LBUTTONDOWN?startRoll:msg==WM_RBUTTONDOWN?startTilt:
                     msg==WM_MBUTTONDOWN?startMove:wheelZoom;
-        if (!PostMessageW(sink,action,reinterpret_cast<WPARAM>(hit),wheel?short(HIWORD(e.mouseData)):xy))
+        if (!PostMessageW(sink,action,reinterpret_cast<WPARAM>(hit),
+                          wheel?wheelZoomParams(e.pt,short(HIWORD(e.mouseData))):xy))
             return false;
         if (down) {
             gestureUp=msg+1;

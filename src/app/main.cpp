@@ -778,7 +778,7 @@ void start(UINT message,HWND target,POINT p,int delta) {
     if (!v) v=add(target);
     if (!v) return;
     select(v,message!=wheelZoom);
-    if (message==wheelZoom && !(v->grouped()?layout.zoom(delta):v->zoom(delta))) return;
+    if (message==wheelZoom && !(v->grouped()?layout.zoom(delta,xy(p)):v->zoom(delta,xy(p)))) return;
     if (v->motion().effect()==Effect::Gravity) wakeStack();
     if (message==wheelZoom) {
         schedule();
@@ -946,7 +946,7 @@ LRESULT CALLBACK controlProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         }
         return 0;
     case startRoll: case startTilt: case startMove: case wheelZoom:
-        start(msg,reinterpret_cast<HWND>(wp),p,static_cast<int>(lp));
+        start(msg,reinterpret_cast<HWND>(wp),p,msg==wheelZoom?wheelZoomDelta(lp):0);
         return 0;
     case advance: case finish: advanceDrag(p,msg==finish,wp!=0); return 0;
     case interruptPointer:

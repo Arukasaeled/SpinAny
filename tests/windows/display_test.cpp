@@ -307,8 +307,32 @@ bool verifyLiveReload() {
         MSG message{};
         while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
     }
-    bool kept=false,originalVisible=false;
-    if (first && bySource(sample.hwnd)==first && first->ready() && add(nullptr,first)) {
+    auto verifyWheel=[&](Surface& view,double factor) {
+        const auto plane=view.plane();
+        const auto screen=plane.project({.31,.62});
+        const POINT pointer{std::lround(screen.x),std::lround(screen.y)};
+        const Point origin=xy(pointer);
+        Point uv{};
+        if (!plane.pick(origin,uv)) return false;
+        const Point marker{.67,.45};
+        const auto distance=[&](Point p) { return std::hypot(p.x-origin.x,p.y-origin.y); };
+        const double before=distance(plane.project(marker));
+        auto send=[&](short delta) {
+            SendMessageW(controller,wheelZoom,reinterpret_cast<WPARAM>(view.overlay()),
+                         wheelZoomParams(pointer,delta));
+        };
+        send(120);
+        const auto zoomed=view.plane();
+        const bool grew=distance(zoomed.project(uv))<1e-6 &&
+                        std::abs(distance(zoomed.project(marker))-before*factor)<1e-6;
+        send(-120);
+        const auto restoredPlane=view.plane();
+        return grew && distance(restoredPlane.project(uv))<1e-6 &&
+               std::abs(distance(restoredPlane.project(marker))-before)<1e-6;
+    };
+    bool single=false,kept=false,originalVisible=false;
+    if (first && bySource(sample.hwnd)==first && first->ready()) single=verifyWheel(*first,1.12);
+    if (single && add(nullptr,first)) {
         arrange(Arrangement::Fan,*first);
         showPending();
         const auto cards=layout.cards();
@@ -316,18 +340,7 @@ bool verifyLiveReload() {
         kept=settings.keys==12 && layout.kind()==Arrangement::Fan && cards.size()==2 &&
             layout.cards()==cards && cards[0]->visible() && cards[1]->visible() &&
             GetPropW(sample.hwnd,L"SpinAny.Veil");
-        if (kept) {
-            const auto flatWidth=[](const Surface& view) {
-                const auto bounds=view.plane().bounds();
-                return bounds.right-bounds.left;
-            };
-            const int before=flatWidth(*cards[0]);
-            const bool zoomed=layout.zoom(120);
-            const int after=flatWidth(*cards[0]);
-            const bool scaleRestored=layout.zoom(-120) && std::abs(flatWidth(*cards[0])-before)<=1;
-            kept=zoomed && std::abs(double(after)/before-1.2)<.035 && scaleRestored;
-            std::printf("Reloaded fan zoom percentage=%d, changed scale=%d\n",settings.zoomPercent,kept);
-        }
+        if (kept) kept=verifyWheel(*cards[0],1.2);
         Settings next=settings;
         next.blacklist={L"fixture.exe"};
         applySettings(std::move(next));
@@ -336,6 +349,7 @@ bool verifyLiveReload() {
             GetWindowLongW(sample.hwnd,GWL_EXSTYLE)==style;
     }
     restoreAll();
+    std::printf("Wheel pointer stayed fixed for single view=%d and reloaded fan=%d\n",single,kept);
     std::printf("Live reload kept both fan views=%d, new exclusion restored original=%d\n",kept,originalVisible);
     return kept && originalVisible;
 }

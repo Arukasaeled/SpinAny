@@ -20,7 +20,7 @@ if (Needs-Build 'build\tests\tray_test.exe' @('tests\unit\tray_test.cpp','src\ui
 & .\build\tests\tray_test.exe
 if ($LASTEXITCODE) { throw 'Tray tests failed.' }
 
-if (Needs-Build 'build\tests\wheel_target_test.exe' @('tests\unit\wheel_target_test.cpp','src\input\wheel_target.h','tools\toolchain.ps1')) {
+if (Needs-Build 'build\tests\wheel_target_test.exe' @('tests\unit\wheel_target_test.cpp','src\input\wheel_target.h','src\input\mouse.h','tools\toolchain.ps1')) {
     Invoke-Compiler tests\unit\wheel_target_test.cpp /Fobuild\obj\wheel_target_test.obj /Febuild\tests\wheel_target_test.exe
 }
 & .\build\tests\wheel_target_test.exe
