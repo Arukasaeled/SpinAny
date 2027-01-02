@@ -168,9 +168,13 @@ void Layout::drag(POINT p) {
     }
     project();
 }
-bool Layout::zoom(int delta) {
+bool Layout::zoom(int delta,Point focus) {
+    const double previous=pose_.scale;
     const double next=std::clamp(pose_.scale*settings.zoomMultiplier(delta),.25,2.);
     if (next==pose_.scale) return false;
+    const double ratio=next/previous;
+    center_.x=std::lerp(focus.x,center_.x,ratio);
+    center_.y=std::lerp(focus.y,center_.y,ratio);
     pose_.scale=next;
     project();
     return true;

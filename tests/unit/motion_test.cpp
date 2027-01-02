@@ -107,6 +107,25 @@ void zoomSensitivity() {
     settings.zoomPercent=previous;
 }
 
+void zoomAroundFocus() {
+    auto m=panel();
+    m.place.pose={.43,.37,-.51,1,0};
+    const Point uv{.31,.68};
+    const auto focus=m.plane().project(uv);
+    const auto center=m.place.center;
+    CHECK(m.zoom(120,focus));
+    CHECK(near(m.plane().project(uv),focus,1e-8));
+    CHECK(!near(m.place.center,center,1));
+    CHECK(m.zoom(-120,focus));
+    CHECK(near(m.plane().project(uv),focus,1e-8) && near(m.place.center,center,1e-8));
+
+    auto pinned=panel();
+    pinned.select(Effect::Pin,work,{.29,.22});
+    const auto pin=pinned.plane().project(pinned.pin);
+    CHECK(pinned.zoom(120,{middle.x+80,middle.y-40}));
+    CHECK(near(pinned.plane().project(pinned.pin),pin,1e-8));
+}
+
 void interruptedDrag() {
     auto m=panel();
     m.toggleInertia();
@@ -419,6 +438,7 @@ int main() {
     rotation();
     zoomLimits();
     zoomSensitivity();
+    zoomAroundFocus();
     interruptedDrag();
     softSurfaces();
     watchers();
