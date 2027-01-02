@@ -12,7 +12,7 @@ $exe=Join-Path $directory.FullName 'display_test.exe'
 $json=Join-Path $directory.FullName 'config.json'
 try {
     Copy-Item -LiteralPath 'build\tests\display_test.exe' -Destination $exe
-    '{"modifier":"win + shift","edgeWidth":160,"magnetic":false}' | Set-Content -LiteralPath $json -Encoding UTF8
+    '{"modifier":"win + shift","edgeWidth":160,"zoomPercent":20,"magnetic":false}' | Set-Content -LiteralPath $json -Encoding UTF8
     if ($LiveReload) { & $exe --live-reload } else { & $exe }
     if ($LASTEXITCODE) { throw 'Display, configuration reload and pause recovery tests failed.' }
 } finally {

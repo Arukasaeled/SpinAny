@@ -65,7 +65,7 @@ powershell -File .\tests\recovery.ps1
 
 在空闲且未锁定的桌面运行 `powershell -File .\tests\run.ps1`，验证捕获、渲染、Win32、WebView2 和多窗口交互。该命令也会运行核心、输入及恢复测试。需要本机安装 WebView2 Runtime。WebView2 SDK 只在测试中使用，缺失时从 NuGet 下载到本地。
 
-需要单独准备样本时，运行 `powershell -File .\tests\fixture.ps1`。这个[构建脚本](../tests/fixture.ps1)生成 `build/tests/fixture.exe`，不会打开测试窗口。缺少样本时，集成测试、[`latency.ps1`](../tests/latency.ps1)、停靠测试和 `tests/display.ps1 -LiveReload` 会先准备样本。`-LiveReload` 会在真实桌面验证重新加载配置时保留折扇布局，以及新增排除项时恢复原窗。
+需要单独准备样本时，运行 `powershell -File .\tests\fixture.ps1`。这个[构建脚本](../tests/fixture.ps1)生成 `build/tests/fixture.exe`，不会打开测试窗口。缺少样本时，集成测试、[`latency.ps1`](../tests/latency.ps1)、停靠测试和 `tests/display.ps1 -LiveReload` 会先准备样本。`-LiveReload` 会在真实桌面验证重载后保留折扇布局并更新其缩放幅度，以及新增排除项时恢复原窗。
 
 [`tests/desktop/`](../tests/desktop/) 下的真实桌面脚本会操作系统鼠标和键盘。请先退出 SpinAny，再在空闲且未锁定的桌面上运行。默认使用根目录 EXE。`verify-chrome.ps1` 和 `verify-multi.ps1` 支持 `-Stage`，分别检验 Chrome 滚轮转发和多窗口交互，包括后台缩放是否保留当前焦点与层级。Chrome 脚本还支持 `-WheelOnly`，只测投影滚轮及其映射点被遮挡的情况。
 

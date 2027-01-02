@@ -202,7 +202,7 @@ bool verifyReload(HWND app) {
     UpdateWindow(guide);
     notification.clear();
     const bool reloaded=choose(MenuOrigin::Guide,reloadId);
-    const bool updated=!paused && settings.keys==12 && settings.edgeWidth==160 && !settings.magnetic &&
+    const bool updated=!paused && settings.keys==12 && settings.edgeWidth==160 && settings.zoomPercent==20 && !settings.magnetic &&
         wcsstr(icon.szTip,L"Win+Shift") && notification.find(L"Win + Shift")!=std::wstring::npos;
     const bool keptGuide=IsWindowVisible(guide) && GetUpdateRect(guide,nullptr,FALSE);
     hideHelp();
@@ -316,6 +316,18 @@ bool verifyLiveReload() {
         kept=settings.keys==12 && layout.kind()==Arrangement::Fan && cards.size()==2 &&
             layout.cards()==cards && cards[0]->visible() && cards[1]->visible() &&
             GetPropW(sample.hwnd,L"SpinAny.Veil");
+        if (kept) {
+            const auto flatWidth=[](const Surface& view) {
+                const auto bounds=view.plane().bounds();
+                return bounds.right-bounds.left;
+            };
+            const int before=flatWidth(*cards[0]);
+            const bool zoomed=layout.zoom(120);
+            const int after=flatWidth(*cards[0]);
+            const bool scaleRestored=layout.zoom(-120) && std::abs(flatWidth(*cards[0])-before)<=1;
+            kept=zoomed && std::abs(double(after)/before-1.2)<.035 && scaleRestored;
+            std::printf("Reloaded fan zoom percentage=%d, changed scale=%d\n",settings.zoomPercent,kept);
+        }
         Settings next=settings;
         next.blacklist={L"fixture.exe"};
         applySettings(std::move(next));
