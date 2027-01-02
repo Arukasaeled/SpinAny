@@ -137,6 +137,23 @@ void zoomAroundFocus() {
     settings.zoomAtCursor=cursorZoom;
 }
 
+void zoomAnchorAtLimits() {
+    const bool cursorZoom=settings.zoomAtCursor;
+    settings.zoomAtCursor=true;
+    for (double scale : {.26,2.95}) {
+        auto m=panel();
+        m.place.pose={.43,.37,-.51,scale,0};
+        const Point uv{.31,.68};
+        const Point focus=m.plane().project(uv);
+        const int delta=scale<1?-120:120;
+        CHECK(m.zoom(delta,focus));
+        CHECK(near(m.plane().project(uv),focus,1e-8));
+        CHECK(m.zoom(-delta,focus));
+        CHECK(near(m.plane().project(uv),focus,1e-8));
+    }
+    settings.zoomAtCursor=cursorZoom;
+}
+
 void interruptedDrag() {
     auto m=panel();
     m.toggleInertia();
@@ -450,6 +467,7 @@ int main() {
     zoomLimits();
     zoomSensitivity();
     zoomAroundFocus();
+    zoomAnchorAtLimits();
     interruptedDrag();
     softSurfaces();
     watchers();
